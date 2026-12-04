@@ -13,6 +13,7 @@ case "${1:-}" in
         exec bash "$LAB_DIR/k8s-sim.sh" start --exam
         ;;
     tasks) cat "$EXAM_DIR/EXAM.md" ;;
+    doctor) exec bash "$LAB_DIR/k8s-sim.sh" "$@" ;;
     score|time|cleanup|kubectl|ssh)
         [ "$(cat "$LAB_DIR/.cks-state/mode" 2>/dev/null || true)" = exam ] || {
             echo "No active second mock. Start it with ./k8s-sim.sh start." >&2
@@ -20,5 +21,5 @@ case "${1:-}" in
         }
         exec bash "$LAB_DIR/k8s-sim.sh" "$@"
         ;;
-    *) echo "Usage: $0 {start|tasks|score|time|cleanup|kubectl ...|ssh [--node NAME] [command]}"; exit 1 ;;
+    *) echo "Usage: $0 {start|tasks|score|time|doctor|cleanup|kubectl ...|ssh [--node NAME] [command]}"; exit 1 ;;
 esac

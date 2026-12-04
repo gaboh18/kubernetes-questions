@@ -83,7 +83,7 @@ If plain kubectl tries `http://localhost:8080`, it is not using the lab endpoint
 
 ## Use Vim
 
-The simulator uses **Vim** as its preferred editor. `kubectl edit` through the wrapper opens Vim on your Mac:
+The simulator uses **Vim** as its preferred editor. `kubectl edit` through the wrapper opens Vim on your Mac when it is installed:
 
 ```bash
 ./k8s-sim.sh kubectl edit deployment build-app -n exam-build
@@ -95,7 +95,7 @@ Inside either node, edit files directly with Vim:
 sudo vim /opt/cks-lab/exam/kube-apiserver.yaml
 ```
 
-Setup installs Vim on both owned exam nodes and sets `EDITOR`, `VISUAL` and `KUBE_EDITOR` to `vim`. Installation finishes before the exam timer begins. Reconnect an existing SSH session to pick up the node defaults, or run `source /etc/profile.d/cks-lab-editor.sh` there.
+Setup attempts to install Vim on both owned exam nodes before the timer begins. When Vim is available, setup sets `EDITOR`, `VISUAL` and `KUBE_EDITOR` to `vim` for new SSH sessions. If installation fails, use an editor already available on the node.
 
 For plain `kubectl edit` outside the wrapper, set these in your current terminal:
 
@@ -156,6 +156,10 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 ## Backup troubleshooting
+
+Run `./k8s-sim.sh doctor` from this folder to check Docker, Minikube, the lab kubeconfig and API, node readiness, Calico, CoreDNS, and whether each expected node can resolve `deb.debian.org`. It returns a nonzero exit status if a check fails and leaves the attempt and selected context in place. CoreDNS is checked through its rollout, service and endpoint slices. The Debian lookup runs on the nodes.
+
+A Vim installation warning can indicate a node DNS or apt problem. Startup continues with the remaining setup and starts the timer after the API and both exam nodes pass readiness checks.
 
 If a backup fails, startup keeps the existing lab. The error gives the archive directory; inspect `node-backup.log` there for SSH diagnostics. After correcting the problem, run `./k8s-sim.sh start` again. The backup transfer handles Minikube's terminal-based SSH connection automatically.
 

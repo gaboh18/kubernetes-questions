@@ -211,58 +211,41 @@ k get deployment build-app -n exam-build
 
 **Where:** Mac. **Result:** the actual offending Deployment is scaled to zero and the required evidence files are saved.
 
-### 1. Read the supplied events
+### 1. Find the Pod in the replay
+
+With `jq` available on your Mac, select the event for the exact path in the task namespace.
 
 ```bash
-python3 - <<'PY'
-import json
-from pathlib import Path
-for line in Path('../.cks-state/jumpbox/exam/runtime-events.jsonl').read_text().splitlines():
-    event = json.loads(line)['output_fields']
-    print(event['k8s.ns.name'], event['k8s.pod.name'], event['fd.name'])
-PY
+exam=../.cks-state/jumpbox/exam
+ns=exam-runtime
+jq -r '.output_fields
+  | select(."k8s.ns.name" == "exam-runtime" and ."fd.name" == "/dev/mem")
+  | ."k8s.pod.name"' "$exam/runtime-events.jsonl"
 ```
 
-Find the line whose file is `/dev/mem`. The Pod name varies between attempts.
+Copy the Pod name printed by `jq` into `pod` below.
 
-### 2. Trace that Pod's owner
-
-The next command selects the Pod from the event file; it does not guess its name:
+### 2. Follow the Pod → ReplicaSet → Deployment ownership chain
 
 ```bash
-POD=$(python3 - <<'PY'
-import json
-from pathlib import Path
-events = [json.loads(line)['output_fields'] for line in
-          Path('../.cks-state/jumpbox/exam/runtime-events.jsonl').read_text().splitlines()]
-matches = [e['k8s.pod.name'] for e in events if e['fd.name'] == '/dev/mem']
-assert len(matches) == 1, 'Expected exactly one offending Pod; inspect the evidence.'
-print(matches[0])
-PY
-)
-RS=$(k get pod "$POD" -n exam-runtime -o jsonpath='{.metadata.ownerReferences[?(@.kind=="ReplicaSet")].name}')
-DEPLOYMENT=$(k get replicaset "$RS" -n exam-runtime -o jsonpath='{.metadata.ownerReferences[?(@.kind=="Deployment")].name}')
-printf 'Pod: %s\nReplicaSet: %s\nDeployment: %s\n' "$POD" "$RS" "$DEPLOYMENT"
+pod='<pod-from-replay>'
+rs=$(k -n "$ns" get pod "$pod" -o jsonpath='{.metadata.ownerReferences[?(@.kind=="ReplicaSet")].name}')
+deploy=$(k -n "$ns" get rs "$rs" -o jsonpath='{.metadata.ownerReferences[?(@.kind=="Deployment")].name}')
+printf '%s → %s → %s\n' "$pod" "$rs" "$deploy"
 ```
 
-The ownership chain is Pod → ReplicaSet → Deployment. Confirm that all three printed names are populated before continuing. If the named Pod was replaced since the event capture, locate its original ReplicaSet and owner from the captured Pod-name prefix and existing ReplicaSets rather than selecting another workload arbitrarily.
+If the captured Pod is gone, set `rs=${pod%-*}` to strip its final generated suffix, then repeat the ReplicaSet lookup. Continue only after confirming the ReplicaSet exists and has a Deployment owner.
 
-### 3. Save your finding, then contain the Deployment
+### 3. Record the finding and scale its owner
 
 ```bash
-python3 - "$POD" "$DEPLOYMENT" <<'PY'
-import json, sys
-from pathlib import Path
-assert sys.argv[1] and sys.argv[2], 'Missing Pod or Deployment name.'
-finding = {'namespace': 'exam-runtime', 'pod': sys.argv[1], 'deployment': sys.argv[2]}
-Path('../.cks-state/jumpbox/exam/incident.json').write_text(json.dumps(finding, indent=2) + '\n')
-PY
-k scale deployment "$DEPLOYMENT" -n exam-runtime --replicas=0
-k wait --for=delete pod -n exam-runtime -l "app=$DEPLOYMENT" --timeout=180s
-k get deployments -n exam-runtime
+jq -n --arg namespace "$ns" --arg pod "$pod" --arg deployment "$deploy" \
+  '{namespace: $namespace, pod: $pod, deployment: $deployment}' > "$exam/incident.json"
+k -n "$ns" scale deployment "$deploy" --replicas=0
+k -n "$ns" get deploy
 ```
 
-Only the identified Deployment should show zero desired replicas. The other two must remain available.
+Recheck until the target shows `0/0` under `READY` and both peers show `1/1` with one available replica each.
 
 ### 4. Write the Falco rule
 
@@ -270,19 +253,22 @@ Only the identified Deployment should show zero desired replicas. The other two 
 cat > ../.cks-state/jumpbox/exam/falco_rules.local.yaml <<'YAML'
 - rule: Memory device opened
   desc: Detect read or write opens of the memory device
-  condition: (open_read or open_write) and fd.name = "/dev/mem"
+  condition: >
+    evt.type in (open, openat, openat2) and fd.num >= 0
+    and (evt.is_open_read = true or evt.is_open_write = true)
+    and fd.name = "/dev/mem"
   output: "Memory device opened (user=%user.name command=%proc.cmdline file=%fd.name)"
   priority: WARNING
 YAML
 ```
 
-`open_read` and `open_write` come from the [default Falco macros](https://falco.org/docs/reference/rules/default-macros/). On a separate host with Falco installed, copy your file to `/tmp/cks-memory-rule.yaml` and validate it together with that installation's base rules:
+The rule checks the open flags directly so it can match the character device `/dev/mem`. The default [Falco open macros](https://falco.org/docs/reference/rules/default-macros/) filter for regular files. On a separate host with Falco installed, copy your file to `/tmp/cks-memory-rule.yaml` and validate it:
 
 ```bash
-sudo falco --validate /etc/falco/falco_rules.yaml --validate /tmp/cks-memory-rule.yaml
+sudo falco --validate /tmp/cks-memory-rule.yaml
 ```
 
-Adjust the base rules path to the installed ruleset if necessary. Validation should finish without rule errors. [Falco validation arguments](https://falco.org/docs/reference/daemon/cli-arguments/).
+Validation should finish without rule errors. [Falco validation arguments](https://falco.org/docs/reference/daemon/cli-arguments/).
 
 **Done locally when:** `incident.json` matches the captured offending Pod and its owner, only that Deployment is stopped and the rule file exists. This earns at most 3 of the task's 7 points automatically. The other 4 require actual Falco rule/alert verification in an external runtime lab; replayed events do not test the engine.
 
