@@ -71,9 +71,9 @@ NGINX_IMAGE = 'nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759
 NGINX_STARTER = PROCESS_STARTER.replace('proc.cwd = /replace-me', 'container.id = replace-me')
 NGINX_RULE = NGINX_STARTER.replace(
     'evt.type = execve and container.id = replace-me',
-    'evt.type in (execve, execveat) and evt.dir = < and container.id in (q4_target_ids)',
+    'evt.type in (execve, execveat) and container.id in (q4_target_ids)',
 ).replace('Executed %proc.name', '%evt.time,%user.uid,%proc.name')
-NGINX_CONFIG = PROCESS_CONFIG.replace('proc.cwd', 'container.id') + """
+NGINX_CONFIG = PROCESS_CONFIG.replace('proc.cwd', 'container.id').replace(', evt.dir', '') + """
 plugins:
   - name: container
     library_path: /usr/share/falco/plugins/libcontainer.so
@@ -167,7 +167,10 @@ def process_capture(rule, seconds, *, nginx=False):
         if fields.get(scope_field) != target_id:
             clean = False
             continue
-        if fields.get('evt.type') not in ('execve', 'execveat') or fields.get('evt.dir') != '<':
+        if fields.get('evt.type') not in ('execve', 'execveat'):
+            clean = False
+            continue
+        if not nginx and fields.get('evt.dir') != '<':
             clean = False
             continue
         name, uid = fields.get('proc.name'), fields.get('user.uid')

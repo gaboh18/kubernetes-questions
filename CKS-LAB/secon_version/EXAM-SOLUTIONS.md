@@ -183,7 +183,7 @@ Check that the second image is smaller and compare the Trivy totals. The result 
 Edit `../.cks-state/jumpbox/exam/falco_rules.local.yaml`. Replace the starter condition and output with:
 
 ```yaml
-  condition: evt.type in (execve, execveat) and evt.dir = < and container.id in (q4_target_ids)
+  condition: evt.type in (execve, execveat) and container.id in (q4_target_ids)
   output: "%evt.time,%user.uid,%proc.name"
 ```
 
