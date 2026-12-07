@@ -65,15 +65,13 @@ Restore the Deployment to one available replica. Preserve its existing read-only
 
 **Weight:** 7%
 
-> **Environment:** local Docker and Trivy, started from your Mac
-> **Build context and outputs:** `../.cks-state/jumpbox/exam/q3/`
-> **Reference:** [Trivy image options](https://trivy.dev/docs/latest/guide/references/configuration/cli/trivy_image/)
+**Work from the `secon_version` directory in your Mac terminal.** Use `../.cks-state/jumpbox/exam/q3/` as the Docker build context. It contains the supplied `Dockerfile` and application files. Save both reports in that directory.
 
-Build the supplied Dockerfile as `cks-q3:before`. Scan it for HIGH and CRITICAL vulnerabilities and save the report to `before-scan.txt` in the build context.
+1. Before editing the Dockerfile, build the starter image as `cks-q3:before`. Scan it for `HIGH` and `CRITICAL` vulnerabilities and save the report as `before-scan.txt`.
+2. Edit the supplied Dockerfile so it uses `alpine:3.24`, leaves `build-cache.bin` out of the image, and runs as `nobody`. Preserve the application files, existing image label, and startup command.
+3. Build the updated image as `cks-q3:after`. Leave both image tags available locally. Verify that the updated image is smaller than the starter image. Scan it for the same severities and save the report as `after-scan.txt`.
 
-Update the Dockerfile to use the supplied `alpine:3.24` base, remove the unused build cache from the image, and run the existing application as `nobody`. Keep the application and its command intact.
-
-Build `cks-q3:after`. Confirm that it is smaller than the baseline and scan it with the same severity filter. Save the report to `after-scan.txt` and compare the findings. Both bases and the Trivy database are prepared before the timer starts. Use `./k8s-sim.sh image-scan before` and `./k8s-sim.sh image-scan after` to scan the local tags.
+**Scanner provided.** Run `./k8s-sim.sh image-scan before` or `./k8s-sim.sh image-scan after` for the corresponding image. Each command prints the filtered Trivy report to standard output. Redirect that output to the required report file.
 
 ---
 
