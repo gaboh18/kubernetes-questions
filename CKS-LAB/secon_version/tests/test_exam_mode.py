@@ -77,6 +77,29 @@ class ExamGradingTests(unittest.TestCase):
             with patch.object(exam.core, 'get', return_value=policy), patch.object(exam, 'network_probe', side_effect=results):
                 self.assertFalse(exam.check_network())
 
+    def test_q8_scores_redirect_target_and_trusted_response_independently(self):
+        q8 = exam.q8_ingress
+        for location, https, points in (
+            ('https://exam.cks.local/?q8=verify', (200, q8.BODY, ''), 6),
+            ('https://exam.cks.local/?q8=verify', (0, '', ''), 4),
+            ('https://example.net/?q8=verify', (200, q8.BODY, ''), 4),
+            ('https://exam.cks.local/', (200, q8.BODY, ''), 4),
+            ('https://exam.cks.local/?q8=verify', (200, 'wrong body', ''), 4),
+        ):
+            with (self.subTest(location=location, https=https),
+                  patch.object(q8, 'tls_configuration', return_value=True),
+                  patch.object(q8.time, 'sleep'),
+                  patch.object(q8, 'request', side_effect=lambda ns, scheme, **kw:
+                               (301, '', location) if scheme == 'http' else https)):
+                checks = q8.grade(Path('unused'))
+                self.assertEqual(sum(value for value, passed, _ in checks if passed), points)
+
+    def test_ingress_exercise_rejects_egress_isolation(self):
+        default_deny = {'spec': {'podSelector': {}, 'policyTypes': ['Ingress']}}
+        egress_deny = {'spec': {'podSelector': {}, 'policyTypes': ['Egress']}}
+        with patch.object(exam.core, 'get', side_effect=[default_deny, {'items': [default_deny, egress_deny]}]):
+            self.assertFalse(exam.check_network())
+
     def test_failed_exec_is_not_denied_network_traffic(self):
         with patch.object(exam.core, 'get', return_value=ready_pod()), patch.object(exam, 'pods', return_value=[ready_pod()]), patch.object(exam, 'exec_text', side_effect=exam.core.EvidenceError('unavailable')):
             with self.assertRaises(exam.core.EvidenceError):
@@ -94,9 +117,14 @@ class ExamGradingTests(unittest.TestCase):
         sa = {'automountServiceAccountToken': False}
         p = ready_pod(); p['spec'].update(serviceAccountName='app-sa', automountServiceAccountToken=False,
             volumes=[{'name': 'token', 'projected': {'sources': [{'serviceAccountToken': {'path': 'token', 'audience': 'cks-lab', 'expirationSeconds': 3600}}]}}])
+        p['spec']['containers'][0].update(image='busybox:1.37', command=['sleep', '86400'])
         p['spec']['containers'][0]['volumeMounts'] = [{'name': 'token', 'mountPath': '/var/run/secrets/tokens', 'readOnly': True}]
         with patch.object(exam.core, 'get', side_effect=[sa, p]):
             self.assertTrue(exam.check_token())
+        changed = deepcopy(p)
+        changed['spec']['containers'][0]['command'] = ['sleep', '9999']
+        with patch.object(exam.core, 'get', side_effect=[sa, changed]):
+            self.assertFalse(exam.check_token())
         p['spec']['containers'][0]['volumeMounts'][0]['readOnly'] = False
         with patch.object(exam.core, 'get', side_effect=[sa, p]):
             self.assertFalse(exam.check_token())
@@ -119,6 +147,24 @@ class ExamGradingTests(unittest.TestCase):
             (f / 'findings.json').write_text('{}')
             self.assertFalse(exam.check_supply(expected))
 
+    def test_immutability_requires_original_survivor_and_deleted_offenders(self):
+        contexts = [{'readOnlyRootFilesystem': True}, {'readOnlyRootFilesystem': False}, {},
+                    {'privileged': True, 'readOnlyRootFilesystem': True}]
+        pods = exam.immutability_pods('exam-immutable', contexts)
+        safe, *offenders = pods
+        for index, pod in enumerate(pods):
+            pod['metadata']['uid'] = str(index)
+            pod['status'] = {'phase': 'Running', 'conditions': [{'type': 'Ready', 'status': 'True'}]}
+        expected = {'survivor': {'name': safe['metadata']['name'], 'uid': '0'},
+                    'offenders': [pod['metadata']['name'] for pod in offenders]}
+        for remaining, points in ((pods, 3), ([safe, offenders[0]], 5), ([safe], 6), ([], 3)):
+            with self.subTest(points=points), patch.object(exam.core, 'get', return_value={'items': remaining}):
+                self.assertEqual(sum(value for value, passed, _ in exam.grade_immutability(expected) if passed), points)
+        recreated = deepcopy(safe)
+        recreated['metadata']['uid'] = 'replacement'
+        with patch.object(exam.core, 'get', return_value={'items': [recreated]}):
+            self.assertEqual(sum(value for value, passed, _ in exam.grade_immutability(expected) if passed), 3)
+
     def test_runtime_containment_must_preserve_other_services(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(exam, 'FILES', Path(tmp)):
             f = Path(tmp)
@@ -130,6 +176,81 @@ class ExamGradingTests(unittest.TestCase):
                 self.assertTrue(exam.check_runtime({'culprit': 'ledger'}))
             with patch.object(exam.core, 'get', side_effect=get), patch.object(exam, 'running_deployment', return_value=None):
                 self.assertFalse(exam.check_runtime({'culprit': 'ledger'}))
+
+    def test_q4_awards_independent_containment_and_falco_credit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / 'setup-complete').touch()
+            (state / 'exam-expected.json').write_text('{"scenario_revision": 3}')
+            (state / 'falco_rules.local.yaml').write_text('candidate rule')
+            with (patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', state),
+                  patch.object(exam, 'check_owner'), patch.object(exam, 'check_runtime') as runtime,
+                  patch.object(exam.q4_falco, 'alerts_for') as probe):
+                for contained, opens, control_alert, points in (
+                    (True, (True, False), False, 3),
+                    (False, (True, True), False, 4),
+                    (True, (True, True), False, 7),
+                    (True, (True, True), True, 3),
+                ):
+                    with self.subTest(points=points), redirect_stdout(io.StringIO()) as output:
+                        runtime.return_value = contained
+                        probe.return_value = [{
+                            'rule': 'candidate', 'priority': 'Warning',
+                            'output_fields': {'fd.name': path, 'fd.num': 3,
+                                              'evt.is_open_read': read, 'evt.is_open_write': not read},
+                        } for path, read in [
+                            *[(exam.q4_falco.TARGET, read) for read, enabled in zip((True, False), opens) if enabled],
+                            *([(exam.q4_falco.CONTROL, True)] if control_alert else []),
+                        ]]
+                        self.assertEqual(exam.score_exam(4), 0)
+                        self.assertIn(f'earned {points}/7; auto 7, manual 0', output.getvalue())
+                        probe.assert_called_with('candidate rule')
+
+    def test_auxiliary_tasks_grade_only_new_revision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / 'setup-complete').touch()
+            with (patch.object(exam, 'STATE', state), patch.object(exam, 'check_owner'),
+                  patch.object(exam.ops_lab, 'grade') as grade):
+                for question, weight in ((10, 7), (13, 5), (14, 6)):
+                    with self.subTest(question=question):
+                        grade.return_value = [(weight, True, 'live proof')]
+                        with redirect_stdout(io.StringIO()) as older:
+                            (state / 'exam-expected.json').write_text('{"scenario_revision": 8}')
+                            self.assertEqual(exam.score_exam(question), 0)
+                        self.assertIn(f'auto 0, manual {weight}', older.getvalue())
+                        grade.assert_not_called()
+                        with redirect_stdout(io.StringIO()) as current:
+                            (state / 'exam-expected.json').write_text('{"scenario_revision": 9}')
+                            self.assertEqual(exam.score_exam(question), 0)
+                        self.assertIn(f'earned {weight}/{weight}; auto {weight}, manual 0', current.getvalue())
+                        grade.assert_called_once_with(question)
+                        grade.reset_mock()
+
+    def test_revision_10_replaces_only_the_two_legacy_configuration_tasks(self):
+        for question, grader_name, weight in ((15, 'q15_istio', 6), (16, 'q16_rbac', 5)):
+            with self.subTest(question=question), tempfile.TemporaryDirectory() as tmp:
+                state = Path(tmp)
+                (state / 'setup-complete').touch()
+                module = getattr(exam, grader_name)
+                with (patch.object(exam, 'STATE', state), patch.object(exam, 'check_owner'),
+                      patch.object(exam.ops_lab, 'active'),
+                      patch.object(module, 'grade', return_value=[(weight, True, 'live proof')]) as live,
+                      patch.object(exam.ConfigGrader, 'grade') as copied):
+                    copied.return_value.passed = True
+                    copied.return_value.checks = []
+                    (state / 'exam-expected.json').write_text('{"scenario_revision": 9}')
+                    with redirect_stdout(io.StringIO()) as older:
+                        self.assertEqual(exam.score_exam(question), 0)
+                    self.assertIn('PASS CONFIG', older.getvalue())
+                    live.assert_not_called()
+                    copied.reset_mock()
+                    (state / 'exam-expected.json').write_text('{"scenario_revision": 10}')
+                    with redirect_stdout(io.StringIO()) as current:
+                        self.assertEqual(exam.score_exam(question), 0)
+                    self.assertIn(f'earned {weight}/{weight}; auto {weight}, manual 0', current.getvalue())
+                    self.assertIn('live proof', current.getvalue())
+                    copied.assert_not_called()
 
     def test_perfect_automatic_results_cannot_claim_full_exam_score(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(exam, 'STATE', Path(tmp)):
@@ -144,17 +265,16 @@ class ExamGradingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             state, files = Path(tmp), Path(tmp) / 'exam'
             objects, commands = [], []
-            runtime = {'items': [ready_pod(name + '-pod', 'exam-runtime', name) for name in ('orders', 'ledger', 'reporting')]}
-            with patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', files), patch.object(exam, 'check_owner'), patch.object(exam, 'prepare_component_fixtures', return_value={'components': True}), patch.object(exam, 'verify_starting_workloads', return_value={'workloads': True}), patch.object(exam, 'apply', side_effect=objects.append), patch.object(exam.core, 'command', side_effect=lambda args, *a, **kw: commands.append(args) or ''), patch.object(exam.core, 'get', return_value=runtime), patch.object(exam, 'network_probe', return_value=True) as probe:
+            with patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', files), patch.object(exam, 'check_owner'), patch.object(exam.q4_falco, 'prepare'), patch.object(exam.q8_ingress, 'prepare'), patch.object(exam.ops_lab, 'prepare'), patch.object(exam.q16_rbac, 'prepare'), patch.object(exam.q3_image, 'prepare', return_value={}), patch.object(exam.q3_image, 'sbom', side_effect=lambda image: 'alpine' if image.startswith('alpine:') else 'debian'), patch.object(exam, 'package_names', side_effect=lambda text: {'libcrypto3'} if text == 'alpine' else {'base-files'}), patch.object(exam, 'prepare_immutability', return_value={}), patch.object(exam, 'prepare_component_fixtures', return_value={'components': True}), patch.object(exam, 'verify_starting_workloads', return_value={'workloads': True}), patch.object(exam, 'apply', side_effect=objects.append), patch.object(exam.core, 'command', side_effect=lambda args, *a, **kw: commands.append(args) or ''), patch.object(exam, 'network_probe', return_value=True) as probe:
                 exam.setup()
             deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
             tls = deployments['certificate-reader']['spec']['template']['spec']
             self.assertEqual(tls['volumes'][0]['secret']['secretName'], 'site-tls')
             self.assertTrue(deployments['locked-app']['spec']['template']['spec']['containers'][0]['securityContext']['privileged'])
-            self.assertTrue(all(exam.verify_workload_faults(objects).values()))
-            self.assertEqual(json.loads((state / 'exam-expected.json').read_text())['scenario_revision'], 2)
+            self.assertTrue(all(exam.verify_workload_faults(objects, include_build=False, include_immutable=False).values()))
+            self.assertEqual(json.loads((state / 'exam-expected.json').read_text())['scenario_revision'], 10)
             self.assertEqual(probe.call_count, 3)
-            self.assertEqual(len((files / 'runtime-events.jsonl').read_text().splitlines()), 3)
+            self.assertEqual((files / 'falco_rules.local.yaml').read_text(), exam.q4_falco.NGINX_STARTER)
             self.assertEqual(len(json.loads((state / 'exam-expected.json').read_text())['candidates']), 2)
             self.assertFalse(any(o['kind'] == 'Secret' for o in objects))
             waits = [' '.join(a) for a in commands if 'wait' in a]
@@ -167,7 +287,7 @@ class ExamLifecycleTests(unittest.TestCase):
     def test_exam_start_requests_two_nodes_and_no_timer_on_failed_baseline(self):
         import shutil
         (self.root / 'secon_version').mkdir()
-        for name in ('exam_mode.py', 'scenario_fixtures.py', 'config_grading.py'):
+        for name in ('exam_mode.py', 'scenario_fixtures.py', 'config_grading.py', 'q3_image.py', 'q4_falco.py', 'q8_ingress.py', 'ops_lab.py', 'q15_istio.py', 'q16_rbac.py'):
             shutil.copy2(ROOT / 'secon_version' / name, self.root / 'secon_version' / name)
         shutil.copytree(ROOT / 'secon_version/vendor', self.root / 'secon_version/vendor')
         result = self.run_lab('start', '--exam')

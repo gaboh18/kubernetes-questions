@@ -1,0 +1,24 @@
+ipam:
+  mode: kubernetes
+operator:
+  replicas: 1
+authentication:
+  enabled: true
+  mutual:
+    spire:
+      enabled: true
+      install:
+        enabled: true
+        server:
+          podSecurityContext:
+            runAsUser: 0
+          dataStorage:
+            enabled: false
+          nodeSelector:
+            node-role.kubernetes.io/control-plane: ""
+          tolerations:
+          - key: node-role.kubernetes.io/control-plane
+            operator: Exists
+            effect: NoSchedule
+extraConfig:
+  allow-localhost: policy

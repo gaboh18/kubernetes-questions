@@ -19,13 +19,13 @@ k get nodes
 | --- | --- |
 | **Mac** | Your terminal in `CKS-LAB/secon_version`; `k` is available here. |
 | **Inside cks-lab** | After running `./k8s-sim.sh ssh` from your Mac. Use plain `kubectl` here. |
-| **External lab** | A separate Linux host/cluster that you provide. These tasks cannot be completed fully in the default Minikube setup. |
+| **Auxiliary lab** | The locally provisioned kubeadm/Cilium cluster and isolated Docker host. Use the wrapper named in each task. |
 
 Mac answer files live in `../.cks-state/jumpbox/exam/`. Node configuration copies live in `/opt/cks-lab/exam/`. When a wrapper command takes a file argument, it resolves from the parent `CKS-LAB` folder; this is why the TLS command below uses `.cks-state/...` while `vim` uses `../.cks-state/...`.
 
 For Vim: press `i` to edit, `Esc` to leave insert mode, then type `:wq` and press Enter to save and close. Type `:q!` to close without saving. Search with `/text` followed by Enter; press `n` for the next match.
 
-Tasks 1, 6, 15 and 16 edit **copies only**. Never copy these files into `/etc/kubernetes/manifests` or overwrite the active kubelet configuration. The same API server copy is shared by tasks 6, 15 and 16; preserve your earlier changes.
+Tasks 1 and 6 edit **copies only**. Never copy these files into `/etc/kubernetes/manifests` or overwrite the active kubelet configuration. Task 6 uses a staged copy of the API server manifest.
 
 ## Find a solution
 
@@ -33,20 +33,20 @@ Tasks 1, 6, 15 and 16 edit **copies only**. Never copy these files into `/etc/ku
 | --- | --- | --- |
 | 01 | [Component authentication](#task-01--component-authentication) | SSH node |
 | 02 | [TLS Secret](#task-02--restore-a-tls-workload) | Mac |
-| 03 | [Image and Deployment hardening](#task-03--harden-an-image-and-deployment) | Mac |
-| 04 | [Runtime investigation](#task-04--investigate-and-contain-a-workload) | Mac; Falco externally |
-| 05 | [Container immutability](#task-05--enforce-container-immutability) | Mac |
+| 03 | [Image build and scan](#task-03--build-and-scan-a-hardened-image) | Mac |
+| 04 | [Falco process capture](#task-04--capture-process-execution-with-falco) | Mac |
+| 05 | [Immutability triage](#task-05--triage-immutable-pods) | cks-lab |
 | 06 | [Audit configuration](#task-06--configure-api-auditing) | SSH node |
 | 07 | [NetworkPolicy](#task-07--restrict-namespace-ingress) | Mac |
-| 08 | [HTTPS Ingress](#task-08--expose-an-application-over-https) | Mac; external controller required |
+| 08 | [HTTPS Ingress](#task-08--expose-an-application-over-https) | Mac |
 | 09 | [Projected token](#task-09--control-serviceaccount-token-mounts) | Mac |
-| 10 | [Worker upgrade](#task-10--upgrade-a-worker-node) | External kubeadm lab |
-| 11 | [SBOM investigation](#task-11--identify-an-image-through-its-sbom) | Mac; Trivy required |
+| 10 | [Worker upgrade](#task-10--upgrade-a-worker-node) | Local kubeadm cluster |
+| 11 | [SBOM investigation](#task-11--identify-an-image-through-its-sbom) | Mac; local Trivy runner |
 | 12 | [Restricted Deployment](#task-12--repair-a-pod-security-violation) | Mac |
-| 13 | [Docker access](#task-13--remove-unauthorized-docker-access) | External Docker host |
-| 14 | [Cilium authentication](#task-14--require-cilium-mutual-authentication) | External Cilium lab |
-| 15 | [Image admission](#task-15--make-image-admission-fail-closed) | SSH node |
-| 16 | [API server access](#task-16--harden-api-server-access) | SSH node |
+| 13 | [Docker access](#task-13--remove-unauthorized-docker-access) | Isolated local Docker host |
+| 14 | [Cilium authentication](#task-14--require-cilium-mutual-authentication) | Local Cilium/SPIRE cluster |
+| 15 | [Istio workload mTLS](#task-15--require-istio-mtls-for-one-workload) | Local Istio cluster |
+| 16 | [Least-privilege RBAC](#task-16--grant-least-privilege-configmap-access) | Mac |
 
 ---
 
@@ -100,7 +100,7 @@ The client CA argument is deliberately incorrect. Change `--trusted-ca-file` to 
 grep -E -- 'client-cert-auth|trusted-ca-file|cert-file|key-file|peer-|data-dir' /opt/cks-lab/exam/etcd.yaml
 ```
 
-Change the existing `--client-cert-auth=false` entry to `true` and replace the incorrect client CA path; do not add conflicting duplicate flags. Both etcd faults must be repaired. All three kubelet fields above also start wrong in a fresh revision-2 exam.
+Change the existing `--client-cert-auth=false` entry to `true` and replace the incorrect client CA path; do not add conflicting duplicate flags. Both etcd faults must be repaired. All three kubelet fields above also start wrong in a fresh attempt.
 
 ### 3. Check and return to your Mac
 
@@ -153,158 +153,67 @@ k exec -n exam-tls deployment/certificate-reader -- ls -l /tls
 
 ---
 
-## Task 03 | Harden an image and Deployment
+## Task 03 | Build and scan a hardened image
 
-**Where:** Mac. **Result:** the Dockerfile uses `nobody`; the running container uses UID `65535` and a read-only root filesystem.
-
-### 1. Edit the Dockerfile
+From `secon_version`, build and scan the starter image first:
 
 ```bash
-vim ../.cks-state/jumpbox/exam/Dockerfile
+q3=../.cks-state/jumpbox/exam/q3
+docker build --network=none -t cks-q3:before "$q3"
+./k8s-sim.sh image-scan before > "$q3/before-scan.txt"
+vim "$q3/Dockerfile"
 ```
 
-For the supplied single-stage file, the complete result is:
-
-```dockerfile
-FROM busybox:1.37
-USER nobody
-CMD ["sleep", "86400"]
-```
-
-If you have added image stages yourself, put `USER nobody` in the final stage. The image username and the Deployment's numeric UID are separate requirements.
-
-### 2. Apply a readable YAML patch
-
-Run this complete command, including the opening and closing single quotes:
+Change `FROM` to `FROM alpine:3.24`, delete the `COPY build-cache.bin` line, and change `USER root` to `USER nobody`. Keep the application copy, label, and command.
 
 ```bash
-k patch deployment build-app -n exam-build --type=strategic --patch '
-spec:
-  template:
-    spec:
-      containers:
-      - name: app
-        securityContext:
-          runAsUser: 65535
-          readOnlyRootFilesystem: true
-          privileged: false
-          allowPrivilegeEscalation: false
-'
+docker build --network=none -t cks-q3:after "$q3"
+./k8s-sim.sh image-scan after > "$q3/after-scan.txt"
+docker image inspect -f '{{.RepoTags}} {{.Size}}' cks-q3:before cks-q3:after
+grep 'Total:' "$q3/"*-scan.txt
+./k8s-sim.sh score --task 3
 ```
 
-The container name `app` tells the strategic merge patch which existing container to update. It preserves the image and command. [Patch behavior](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/update-api-object-kubectl-patch/).
-
-### 3. Verify the running container
-
-```bash
-k rollout status deployment/build-app -n exam-build --timeout=180s
-k exec -n exam-build deployment/build-app -- id -u
-k exec -n exam-build deployment/build-app -- awk '$2 == "/" {print $4}' /proc/mounts
-k get deployment build-app -n exam-build
-```
-
-**Done when:** `id -u` prints `65535`, the root mount options include `ro`, and the Deployment is `1/1` Ready. The Dockerfile's final user must be `nobody`. This local task does not rebuild or replace the Deployment image. [Container security settings](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
+Check that the second image is smaller and compare the Trivy totals. The result depends on the cached vulnerability database. Zero findings are unnecessary for full credit.
 
 ---
 
-## Task 04 | Investigate and contain a workload
+## Task 04 | Capture process execution with Falco
 
-**Where:** Mac. **Result:** the actual offending Deployment is scaled to zero and the required evidence files are saved.
+Edit `../.cks-state/jumpbox/exam/falco_rules.local.yaml`. Replace the starter condition and output with:
 
-### 1. Find the Pod in the replay
-
-With `jq` available on your Mac, select the event for the exact path in the task namespace.
-
-```bash
-exam=../.cks-state/jumpbox/exam
-ns=exam-runtime
-jq -r '.output_fields
-  | select(."k8s.ns.name" == "exam-runtime" and ."fd.name" == "/dev/mem")
-  | ."k8s.pod.name"' "$exam/runtime-events.jsonl"
+```yaml
+  condition: evt.type in (execve, execveat) and evt.dir = < and container.id in (q4_target_ids)
+  output: "%evt.time,%user.uid,%proc.name"
 ```
 
-Copy the Pod name printed by `jq` into `pod` below.
-
-### 2. Follow the Pod → ReplicaSet → Deployment ownership chain
+From `secon_version`, run:
 
 ```bash
-pod='<pod-from-replay>'
-rs=$(k -n "$ns" get pod "$pod" -o jsonpath='{.metadata.ownerReferences[?(@.kind=="ReplicaSet")].name}')
-deploy=$(k -n "$ns" get rs "$rs" -o jsonpath='{.metadata.ownerReferences[?(@.kind=="Deployment")].name}')
-printf '%s → %s → %s\n' "$pod" "$rs" "$deploy"
+./k8s-sim.sh falco-capture > ../.cks-state/jumpbox/exam/falco-incident.txt
+./k8s-sim.sh score --task 4
 ```
 
-If the captured Pod is gone, set `rs=${pod%-*}` to strip its final generated suffix, then repeat the ReplicaSet lookup. Continue only after confirming the ReplicaSet exists and has a Deployment owner.
-
-### 3. Record the finding and scale its owner
-
-```bash
-jq -n --arg namespace "$ns" --arg pod "$pod" --arg deployment "$deploy" \
-  '{namespace: $namespace, pod: $pod, deployment: $deployment}' > "$exam/incident.json"
-k -n "$ns" scale deployment "$deploy" --replicas=0
-k -n "$ns" get deploy
-```
-
-Recheck until the target shows `0/0` under `READY` and both peers show `1/1` with one available replica each.
-
-### 4. Write the Falco rule
-
-```bash
-cat > ../.cks-state/jumpbox/exam/falco_rules.local.yaml <<'YAML'
-- rule: Memory device opened
-  desc: Detect read or write opens of the memory device
-  condition: >
-    evt.type in (open, openat, openat2) and fd.num >= 0
-    and (evt.is_open_read = true or evt.is_open_write = true)
-    and fd.name = "/dev/mem"
-  output: "Memory device opened (user=%user.name command=%proc.cmdline file=%fd.name)"
-  priority: WARNING
-YAML
-```
-
-The rule checks the open flags directly so it can match the character device `/dev/mem`. The default [Falco open macros](https://falco.org/docs/reference/rules/default-macros/) filter for regular files. On a separate host with Falco installed, copy your file to `/tmp/cks-memory-rule.yaml` and validate it:
-
-```bash
-sudo falco --validate /tmp/cks-memory-rule.yaml
-```
-
-Validation should finish without rule errors. [Falco validation arguments](https://falco.org/docs/reference/daemon/cli-arguments/).
-
-**Done locally when:** `incident.json` matches the captured offending Pod and its owner, only that Deployment is stopped and the rule file exists. This earns at most 3 of the task's 7 points automatically. The other 4 require actual Falco rule/alert verification in an external runtime lab; replayed events do not test the engine.
+The runner fills `q4_target_ids` with the target container’s Docker ID for that capture. Falco observes both containers for 20 seconds and the rule emits one comma-delimited incident per line from the target.
 
 ---
 
-## Task 05 | Enforce container immutability
+## Task 05 | Triage immutable Pods
 
-**Where:** Mac. **Result:** UID `30000`, read-only root filesystem and a healthy Deployment.
-
-### 1. Patch the application container
+On `cks-lab`, list the settings beside each Pod name:
 
 ```bash
-k patch deployment immutable-app -n exam-immutable --type=strategic --patch '
-spec:
-  template:
-    spec:
-      containers:
-      - name: app
-        securityContext:
-          runAsUser: 30000
-          readOnlyRootFilesystem: true
-          privileged: false
-          allowPrivilegeEscalation: false
-'
+kubectl -n exam-immutable get pods -o custom-columns='NAME:.metadata.name,PRIVILEGED:.spec.containers[*].securityContext.privileged,READ_ONLY:.spec.containers[*].securityContext.readOnlyRootFilesystem'
 ```
 
-### 2. Check the actual runtime settings
+Delete every Pod whose `PRIVILEGED` column is `true` or whose `READ_ONLY` column is `false` or `<none>`. Substitute the three names from your output:
 
 ```bash
-k rollout status deployment/immutable-app -n exam-immutable --timeout=180s
-k exec -n exam-immutable deployment/immutable-app -- id -u
-k exec -n exam-immutable deployment/immutable-app -- awk '$2 == "/" {print $4}' /proc/mounts
-k get deployment immutable-app -n exam-immutable
+kubectl -n exam-immutable delete pod POD1 POD2 POD3
+kubectl -n exam-immutable get pods
 ```
 
-**Done when:** the UID is `30000`, root mount options include `ro`, and the Deployment is `1/1` Ready. Editing a template without a successful rollout is insufficient.
+The original compliant Pod should be the only one left and should show `1/1` Ready.
 
 ---
 
@@ -463,127 +372,21 @@ Expected: both requests time out and return nonzero. A missing Pod, failed `kube
 
 ## Task 08 | Expose an application over HTTPS
 
-**Where:** Mac, with a separately installed controller. **Result:** trusted HTTPS and an HTTP redirect. This task is manual/external.
-
-The following worked example uses **Traefik**, an IngressClass named `traefik`, entrypoints named `web`/`websecure`, and its Kubernetes CRD provider. It assumes Traefik is installed in this lab cluster; it does not install or replace your controller. For a different controller, keep the Ingress host/backend/TLS settings and use its redirect configuration.
-
-### 1. Check the prerequisites
+From `secon_version` on your Mac, use the `k` wrapper defined above. Its file arguments are relative to the parent lab directory.
 
 ```bash
-k get ingressclass
-k get crd middlewares.traefik.io
-k get service web -n exam-ingress
+tls=.cks-state/jumpbox/exam/q8
+a=traefik.ingress.kubernetes.io/router
+k -n exam-ingress create secret tls web-tls --cert="$tls/tls.crt" --key="$tls/tls.key"
+k -n exam-ingress create ingress web-https --class=cks-traefik \
+  --rule='exam.cks.local/*=web:80,tls=web-tls' --annotation="$a.entrypoints=websecure"
+k -n exam-ingress create ingress web-http --class=cks-traefik \
+  --rule='exam.cks.local/*=web:80' --annotation="$a.entrypoints=web" \
+  --annotation="$a.middlewares=redirect-https@file"
+./k8s-sim.sh score --task 8
 ```
 
-If the class or CRD is missing, stop this worked example until the required controller is provided.
-
-### 2. Generate a certificate for this task and create its Secret
-
-The shared `cks.example.com` certificate has a different host name, so generate a separate one for `exam.cks.local`:
-
-```bash
-openssl req -x509 -nodes -newkey rsa:2048 -days 7 \
-  -keyout ../.cks-state/jumpbox/exam/ingress.key \
-  -out ../.cks-state/jumpbox/exam/ingress.crt \
-  -subj '/CN=exam.cks.local' \
-  -addext 'subjectAltName=DNS:exam.cks.local'
-chmod 600 ../.cks-state/jumpbox/exam/ingress.key
-k create secret tls web-tls -n exam-ingress \
-  --cert=.cks-state/jumpbox/exam/ingress.crt \
-  --key=.cks-state/jumpbox/exam/ingress.key \
-  --dry-run=client -o yaml | k apply -f -
-```
-
-### 3. Create the redirect and HTTPS routes
-
-```bash
-k apply -f - <<'YAML'
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: redirect-https
-  namespace: exam-ingress
-spec:
-  redirectScheme:
-    scheme: https
-    port: "443"
-    permanent: true
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: web-http
-  namespace: exam-ingress
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web
-    traefik.ingress.kubernetes.io/router.middlewares: exam-ingress-redirect-https@kubernetescrd
-spec:
-  ingressClassName: traefik
-  rules:
-  - host: exam.cks.local
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: web
-            port:
-              number: 80
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: web-https
-  namespace: exam-ingress
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.tls: "true"
-spec:
-  ingressClassName: traefik
-  tls:
-  - hosts:
-    - exam.cks.local
-    secretName: web-tls
-  rules:
-  - host: exam.cks.local
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: web
-            port:
-              number: 80
-YAML
-```
-
-Traefik's redirect belongs to the HTTP route; the HTTPS route serves the TLS backend. [Ingress annotations](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/) and [RedirectScheme settings](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/redirectscheme/).
-
-### 4. Test through the controller
-
-Find the actual controller Service and namespace:
-
-```bash
-k get services -A
-```
-
-If it is `traefik` in namespace `traefik` and exposes ports 80/443, run:
-
-```bash
-k port-forward -n traefik service/traefik 18080:80 18443:443
-```
-
-Adjust the namespace/Service to the actual installation. Leave the forwarding terminal open. In a **second Mac terminal in `secon_version`**, test:
-
-```bash
-curl -I --resolve exam.cks.local:18080:127.0.0.1 http://exam.cks.local:18080/
-curl --cacert ../.cks-state/jumpbox/exam/ingress.crt \
-  --connect-to exam.cks.local:443:127.0.0.1:18443 https://exam.cks.local/
-```
-
-**Done when:** HTTP returns a redirect to `https://exam.cks.local/` and HTTPS returns `cks-network-ok` without disabling certificate checks. The URL preserves the host name for SNI and identity verification. Press Ctrl+C in the first terminal to end port forwarding. A saved Ingress alone does not prove the task works.
+Look for three PASS checks. The grader requests HTTP and HTTPS from an in-cluster client and verifies the supplied CA and hostname. The load balancer status can be empty in this ClusterIP lab.
 
 ---
 
@@ -656,155 +459,57 @@ The last command should return successfully with no output. Check the two YAML o
 
 ## Task 10 | Upgrade a worker node
 
-**Where:** external Linux kubeadm lab. **Result:** a worker upgraded to the control plane's patch version. Minikube's `cks-lab-m02` does not implement this package-managed exercise.
-
-### 1. Identify the worker and target version
-
-On the **external cluster administration host**, using its own kubeconfig:
+From `secon_version`, find and drain the worker:
 
 ```bash
-kubectl get nodes -o wide
+node=$(./k8s-sim.sh ops-worker hostname)
+./k8s-sim.sh ops-kubectl drain "$node" --ignore-daemonsets
+./k8s-sim.sh ops-worker
 ```
 
-Record the worker name and control-plane version. The example below assumes worker `worker01`, control plane `v1.35.1` and worker `v1.35.0`. Substitute the values from your external lab.
+Inside the worker shell:
 
 ```bash
-kubectl drain worker01 --ignore-daemonsets
-```
-
-If eviction is blocked, inspect the reported workloads/PDBs. Resolve their constraints before proceeding; do not add force or data-deletion flags automatically.
-
-### 2. Upgrade kubeadm on the worker
-
-SSH to the **external worker**, then inspect repository versions:
-
-```bash
-ssh worker01
-sudo apt-get update
-apt-cache madison kubeadm
-apt-cache madison kubelet
-```
-
-Choose the exact package revision corresponding to the target patch. For example, use the following **only if `1.35.1-1.1` appears for both packages**:
-
-```bash
-K8S_PKG=1.35.1-1.1
-sudo apt-mark unhold kubeadm
-sudo apt-get install -y kubeadm="$K8S_PKG"
-sudo apt-mark hold kubeadm
-sudo kubeadm upgrade node
-```
-
-If the version is absent, configure the correct signed Kubernetes package repository for that minor release before continuing.
-
-### 3. Upgrade kubelet and restart it
-
-```bash
-sudo apt-mark unhold kubelet
-sudo apt-get install -y kubelet="$K8S_PKG"
-sudo apt-mark hold kubelet
-sudo systemctl daemon-reload
-sudo systemctl restart kubelet
-kubelet --version
-apt-mark showhold
+apt-mark unhold kubeadm kubectl kubelet
+dpkg -i /opt/cks-upgrade/kubeadm_*.deb /opt/cks-upgrade/kubectl_*.deb
+kubeadm upgrade node
+dpkg -i /opt/cks-upgrade/kubelet_*.deb
+apt-mark hold kubeadm kubectl kubelet
+systemctl daemon-reload && systemctl restart kubelet
 exit
 ```
 
-If kubectl is installed on this worker and also needs updating, verify its package revision and update it with the same unhold/install/hold sequence.
-
-### 4. Return the worker to service
-
-Back on the **external administration host**:
+Back on your Mac:
 
 ```bash
-kubectl uncordon worker01
-kubectl wait --for=condition=Ready node/worker01 --timeout=180s
-kubectl get node worker01 -o wide
-kubectl get pods -A -o wide
+./k8s-sim.sh ops-kubectl uncordon "$node"
+./k8s-sim.sh ops-kubectl -n exam-upgrade rollout status deploy/workload
+./k8s-sim.sh score --task 10
 ```
-
-**Done when:** the worker reports the intended patch, is Ready and schedulable, package holds are restored and affected workloads recover. These commands are for Debian/Ubuntu-style packages; use your external host's package manager otherwise. [Kubeadm worker upgrade procedure](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/upgrading-linux-nodes/).
 
 ---
 
 ## Task 11 | Identify an image through its SBOM
 
-**Where:** Mac, with Trivy installed separately. **Result:** two real SBOMs, an exact finding and only the affected container removed.
-
-### 1. Read the current image assignment
+From `secon_version` on your Mac, list the inventory container names and images:
 
 ```bash
-command -v trivy
-k get deployment inventory -n exam-supply -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\t"}{.image}{"\n"}{end}'
+q=../.cks-state/jumpbox/exam
+k -n exam-supply get deploy inventory -o custom-columns='CONTAINER:.spec.template.spec.containers[*].name,IMAGE:.spec.template.spec.containers[*].image'
+./k8s-sim.sh image-sbom AMBER_IMAGE > "$q/amber.spdx"
+./k8s-sim.sh image-sbom COBALT_IMAGE > "$q/cobalt.spdx"
+grep -l '"name": "libcrypto3"' "$q/amber.spdx" "$q/cobalt.spdx"
 ```
 
-If Trivy is missing, install a trusted SBOM tool before continuing; this simulator does not install it. These commands use Trivy's [SPDX JSON output](https://trivy.dev/docs/latest/guide/supply-chain/sbom/).
-
-Save the Deployment snapshot and capture both references **before removing a container**:
+Substitute the real image references before running the SBOM commands. Use the report name and its image to write the finding, then edit the Deployment:
 
 ```bash
-k get deployment inventory -n exam-supply -o json > ../.cks-state/jumpbox/exam/inventory-before.json
-AMBER_IMAGE=$(k get deployment inventory -n exam-supply -o jsonpath='{.spec.template.spec.containers[?(@.name=="amber")].image}')
-COBALT_IMAGE=$(k get deployment inventory -n exam-supply -o jsonpath='{.spec.template.spec.containers[?(@.name=="cobalt")].image}')
-printf 'amber: %s\ncobalt: %s\n' "$AMBER_IMAGE" "$COBALT_IMAGE"
+printf '%s\n' '{"container":"MATCHING_CONTAINER","image":"MATCHING_IMAGE","package":"libcrypto3"}' > "$q/findings.json"
+k -n exam-supply edit deploy inventory
+k -n exam-supply rollout status deploy/inventory
 ```
 
-Both references must be populated. If you already removed a container, use your original saved snapshot/reports rather than overwriting them with incomplete input.
-
-### 2. Generate both reports
-
-```bash
-trivy image --format spdx-json --output ../.cks-state/jumpbox/exam/amber.spdx "$AMBER_IMAGE"
-trivy image --format spdx-json --output ../.cks-state/jumpbox/exam/cobalt.spdx "$COBALT_IMAGE"
-```
-
-Both commands must succeed. A download/scanner error is not a clean image report.
-
-### 3. Inspect package data and save the finding
-
-```bash
-python3 - <<'PY'
-import json
-from pathlib import Path
-root = Path('../.cks-state/jumpbox/exam')
-deployment = json.loads((root / 'inventory-before.json').read_text())
-images = {c['name']: c['image'] for c in deployment['spec']['template']['spec']['containers']}
-assert set(images) == {'amber', 'cobalt'}, 'Need the original two-container snapshot.'
-matches = []
-for name in ('amber', 'cobalt'):
-    doc = json.loads((root / f'{name}.spdx').read_text())
-    assert str(doc['spdxVersion']).startswith('SPDX-2.'), 'Expected SPDX 2.x.'
-    packages = {p['name'] for p in doc['packages']}
-    assert packages, f'{name}: no package data.'
-    found = 'libcrypto3' in packages
-    print(f'{name}: libcrypto3 present = {found}')
-    if found:
-        matches.append({'container': name, 'image': images[name], 'package': 'libcrypto3'})
-assert len(matches) == 1, 'Expected exactly one matching image; inspect the reports.'
-(root / 'findings.json').write_text(json.dumps(matches[0], indent=2) + '\n')
-print(json.dumps(matches[0], indent=2))
-PY
-```
-
-This discovers the target from the actual reports. It never assumes `amber` or `cobalt` is always the affected container.
-
-### 4. Remove only the identified container
-
-```bash
-TARGET_CONTAINER=$(python3 -c 'import json; print(json.load(open("../.cks-state/jumpbox/exam/findings.json"))["container"])')
-printf 'Remove this container entry: %s\n' "$TARGET_CONTAINER"
-k edit deployment inventory -n exam-supply
-```
-
-In Vim, find `spec.template.spec.containers`. Delete the entire list entry whose `name` matches the printed finding, including that entry's image and command. Keep the other container entry unchanged. Save and close.
-
-```bash
-k rollout status deployment/inventory -n exam-supply --timeout=180s
-k get deployment inventory -n exam-supply -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\t"}{.image}{"\n"}{end}'
-k get pods -n exam-supply
-```
-
-**Done when:** both package reports and `findings.json` exist, exactly the correct container was removed, and the survivor is Ready with its original image. Package presence is the task's selection criterion, not proof of a particular CVE.
+Replace both finding placeholders. In the Deployment, remove the entire container entry identified by the report. The remaining container should keep its original image and the Deployment should recover to one Ready replica.
 
 ---
 
@@ -862,255 +567,69 @@ k get namespace exam-restricted -o jsonpath='{.metadata.labels.pod-security\.kub
 
 ## Task 13 | Remove unauthorized Docker access
 
-**Where:** external disposable Linux Docker host. **Result:** the designated user loses Docker-group access; the socket is `root:docker` with mode `660`. The Mac and containerd lab nodes are not targets.
-
-### 1. Inspect the user and socket
-
-On that **external host**, replace the example username with the explicitly designated user:
+Run `./k8s-sim.sh docker-host` from your Mac, then repair the socket and revoke both new and existing guest access:
 
 ```bash
-LAB_USER=unauthorized-user
-id "$LAB_USER"
-getent group docker
-stat -c '%U:%G %a %n' /var/run/docker.sock
+delgroup q13guest docker
+chown root:docker /var/run/docker.sock
+chmod 0660 /var/run/docker.sock
+kill "$(cat /tmp/cks-q13-guest.pid)"
+exit
 ```
 
-Ensure you have an independent administrator session before changing the designated user's memberships.
-
-### 2. Remove only that membership and restore socket access
-
-```bash
-sudo gpasswd -d "$LAB_USER" docker
-sudo chown root:docker /var/run/docker.sock
-sudo chmod 660 /var/run/docker.sock
-```
-
-If the user has Docker as its primary group, first assign its intended non-Docker primary group; supplementary-group removal alone does not fix that case. Do not invent a replacement group or change unrelated memberships.
-
-### 3. Verify new and existing sessions
-
-```bash
-id "$LAB_USER"
-stat -c '%U:%G %a %n' /var/run/docker.sock
-sudo -iu "$LAB_USER" id
-sudo -iu "$LAB_USER" env DOCKER_HOST=unix:///var/run/docker.sock docker ps
-```
-
-Expected: no Docker group in the user's new session; socket ownership/mode `root:docker 660`; direct access through this socket is denied. Run the check against this socket, rather than a different Docker context or rootless daemon.
-
-Existing processes can retain the old supplementary group. End the designated user's old sessions using the lab's session-management procedure, then check a fresh login. Do not terminate your only administrator session.
-
-**Done when:** both new and remaining sessions lack unauthorized Docker access, while authorized administrators still have the intended access. If the user retains root/sudo or another privileged Docker access route, removing one group is insufficient. [Docker group access reference](https://docs.docker.com/engine/install/linux-postinstall/).
+Run `./k8s-sim.sh score --task 13` to check the operator, guest and old session against the local daemon.
 
 ---
 
 ## Task 14 | Require Cilium mutual authentication
 
-**Where:** external Cilium/SPIRE cluster. **Result:** authenticated application access on TCP/8080 plus a separate local-host exception.
-
-### 1. Confirm you are in the external environment
-
-Use plain `kubectl` with that cluster's kubeconfig, not this simulator's `k` shortcut:
+In `../.cks-state/jumpbox/exam/q14-policy.yaml`, set the application namespace rule’s `authentication.mode` to `required`. The separate `fromEntities: [host]` rule keeps its mode `disabled`. Both rules are limited to TCP/8080.
 
 ```bash
-kubectl config current-context
-kubectl get crd ciliumnetworkpolicies.cilium.io
-kubectl get pods -n kube-system -l k8s-app=cilium
-kubectl get pods -n exam-mesh -l app=invoices -o wide
+./k8s-sim.sh ops-kubectl apply -f - < ../.cks-state/jumpbox/exam/q14-policy.yaml
+./k8s-sim.sh score --task 14
 ```
 
-Cilium mutual authentication and SPIRE must already be configured, and target/client workloads must be present. Installing a CRD alone does not provide authentication.
+The grader checks actual cross-node traffic and Cilium’s authentication map, the blocked client, and the host exception.
 
-### 2. Apply the scoped policy
+---
+
+## Task 15 | Require Istio mTLS for one workload
+
+From your Mac, apply the policy to the target workload only:
 
 ```bash
-kubectl apply -f - <<'YAML'
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
+./k8s-sim.sh ops-kubectl apply -f - <<'YAML'
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
 metadata:
-  name: invoices-auth
-  namespace: exam-mesh
+  name: mesh-web-strict
+  namespace: exam-istio
 spec:
-  endpointSelector:
-    matchLabels:
-      app: invoices
-  ingress:
-  - fromEndpoints:
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: exam-allowed
-    authentication:
-      mode: required
-    toPorts:
-    - ports:
-      - port: "8080"
-        protocol: TCP
-  - fromEntities:
-    - host
-    authentication:
-      mode: disabled
-    toPorts:
-    - ports:
-      - port: "8080"
-        protocol: TCP
+  selector:
+    matchLabels: {app: mesh-web}
+  mtls: {mode: STRICT}
 YAML
+./k8s-sim.sh score --task 15
 ```
 
-The rules intentionally differ: application peers require authentication; the local host does not. `host` does not mean every remote node. This is the same policy as `examples/cilium-mutual-auth.yaml`.
-
-### 3. Verify application traffic and authentication evidence
-
-Inspect the target address and existing client names:
-
-```bash
-kubectl get pods -n exam-mesh -l app=invoices -o wide
-kubectl get pods -n exam-allowed -o wide
-```
-
-For handshake verification, use an allowed client on a different node from the target. Request the target Pod IP on port 8080. For example, if that client is named `probe`, set `INVOICE_IP` to the observed target IP, then run:
-
-```bash
-kubectl exec -n exam-allowed probe -- wget -T 3 -O- "http://$INVOICE_IP:8080"
-```
-
-Inspect authentication entries on the Cilium agent running on the target's node. Set `AGENT` to its actual Pod name:
-
-```bash
-kubectl get pods -n kube-system -l k8s-app=cilium -o wide
-kubectl exec -n kube-system "$AGENT" -c cilium-agent -- cilium-dbg bpf auth list
-```
-
-Use the source/destination identities and handshake evidence to confirm mutual authentication, rather than assuming successful HTTP alone proves it. On the **target's own Linux node**, request the same Pod IP with `curl` to verify the local-host exception. Also test a disallowed namespace and inspect other policies for broader additive allow rules.
-
-**Done when:** authenticated application traffic succeeds on the requested port, disallowed application sources are blocked and local-host traffic succeeds through its separate exception. Authentication is not payload encryption. Follow the installed Cilium version's [mutual-authentication verification](https://docs.cilium.io/en/stable/network/servicemesh/mutual-authentication/mutual-authentication-example/) and [auth-map command](https://docs.cilium.io/en/stable/cmdref/cilium-dbg_bpf_auth_list/).
+The sidecar client should reach `mesh-web`. The plaintext client should be blocked there and still reach `status-web`.
 
 ---
 
-## Task 15 | Make image admission fail closed
+## Task 16 | Grant least-privilege ConfigMap access
 
-**Where:** inside `cks-lab`. **Result:** fail-closed image webhook configuration and matching API server flag/mounts in the copy. Automatic CONFIG checks; live enforcement is not tested.
-
-### 1. Edit the admission configuration
-
-**Mac:**
+Using the Mac's `k` wrapper:
 
 ```bash
-./k8s-sim.sh ssh
+k -n exam-rbac create role storefront-reader --verb=get --resource=configmaps \
+  --resource-name=storefront-config
+k -n exam-rbac create rolebinding storefront-reader --role=storefront-reader \
+  --serviceaccount=exam-rbac:storefront
+./k8s-sim.sh score --task 16
 ```
 
-**Inside cks-lab:**
-
-```bash
-vim /opt/cks-lab/image-config/admission-configuration.yaml
-```
-
-For the supplied configuration, the result should be:
-
-```yaml
-apiVersion: apiserver.config.k8s.io/v1
-kind: AdmissionConfiguration
-plugins:
-- name: ImagePolicyWebhook
-  configuration:
-    imagePolicy:
-      kubeConfigFile: /opt/cks-lab/image-config/webhook-kubeconfig.yaml
-      defaultAllow: false
-```
-
-If you added other admission configurations, preserve their entries. `defaultAllow: false` denies a request when the webhook cannot produce a decision.
-
-### 2. Enable and configure the plugin in the copied manifest
-
-```bash
-vim /opt/cks-lab/exam/kube-apiserver.yaml
-```
-
-In the API server's existing command list, find `--enable-admission-plugins`. Append `ImagePolicyWebhook` to its comma-separated value, retaining the other existing plugins. For example, if the current value is only `NamespaceLifecycle`, the result is:
-
-```yaml
-- --enable-admission-plugins=NamespaceLifecycle,ImagePolicyWebhook
-- --admission-control-config-file=/opt/cks-lab/image-config/admission-configuration.yaml
-```
-
-Replace the deliberately incorrect configuration-file argument; do not create duplicate flags. Also find `--disable-admission-plugins` and remove **only `ImagePolicyWebhook`** from that list. Leave `NodeRestriction` for task 16 and preserve any unrelated disabled plugins. Enabling and explicitly disabling the same plugin is not a valid repair. For a real installation, check whether its Kubernetes version also requires enabling `imagepolicy.k8s.io/v1alpha1` through `--runtime-config`, preserving other runtime settings.
-
-### 3. Mount the directory containing both files
-
-Append this entry to the API server container's existing `volumeMounts`:
-
-```yaml
-- name: cks-image-policy
-  mountPath: /opt/cks-lab/image-config
-  readOnly: true
-```
-
-Append the matching entry to the Pod's existing `spec.volumes`:
-
-```yaml
-- name: cks-image-policy
-  hostPath:
-    path: /opt/cks-lab/image-config
-    type: Directory
-```
-
-Mounting the directory makes both the admission YAML and webhook kubeconfig available at their referenced paths. A real backend also needs its TLS trust/client credentials configured and accessible. Preserve task 6's audit mounts.
-
-### 4. Review and return
-
-```bash
-cat /opt/cks-lab/image-config/admission-configuration.yaml
-grep -n -E 'enable-admission|disable-admission|admission-control-config|cks-image-policy|/opt/cks-lab/image-config' /opt/cks-lab/exam/kube-apiserver.yaml
-kubectl get nodes
-exit
-```
-
-**Done locally when:** the copied manifest enables the plugin, references the admission configuration and includes the read-only directory mount, and `defaultAllow` is false. Keep the staged backend URL; it is intentionally not a live service. Test real allow, deny and backend-outage behavior only on a separate disposable control plane with a working authenticated backend. [ImagePolicyWebhook configuration](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#imagepolicywebhook).
-
----
-
-## Task 16 | Harden API server access
-
-**Where:** inside `cks-lab`. **Result:** corrected authentication, authorization and admission flags in the existing API server copy. Automatic CONFIG checks; live enforcement is not tested.
-
-### 1. Open the same API server copy
-
-**Mac:**
-
-```bash
-./k8s-sim.sh ssh
-```
-
-**Inside cks-lab:**
-
-```bash
-vim /opt/cks-lab/exam/kube-apiserver.yaml
-```
-
-### 2. Update existing flags rather than duplicating them
-
-In the API server container's `command` list, ensure:
-
-```yaml
-- --anonymous-auth=false
-- --authorization-mode=Node,RBAC
-```
-
-Find `--enable-admission-plugins` and append `NodeRestriction` to its existing comma-separated list. For example, if task 15 left `NamespaceLifecycle,ImagePolicyWebhook`, it becomes:
-
-```yaml
-- --enable-admission-plugins=NamespaceLifecycle,ImagePolicyWebhook,NodeRestriction
-```
-
-Preserve any other plugins already present. Do not add a second `--enable-admission-plugins` flag or remove the audit/admission mounts from earlier tasks. Remove `NodeRestriction` from `--disable-admission-plugins` too. If the disabled list becomes empty, remove that entire argument; otherwise retain its unrelated entries. Fresh revision-2 copies deliberately have all three task-16 controls wrong.
-
-### 3. Verify the saved values
-
-```bash
-grep -n -E -- '--anonymous-auth|--authorization-mode|--enable-admission-plugins|--disable-admission-plugins' /opt/cks-lab/exam/kube-apiserver.yaml
-kubectl get nodes
-exit
-```
-
-**Done locally when:** there is one unambiguous value for each flag, anonymous authentication is disabled, authorization is `Node,RBAC`, and `NodeRestriction` is enabled without losing earlier work. This checks the copy; live authentication/authorization behavior needs a disposable Linux control plane.
+The grader checks actual Kubernetes authorization decisions for both the permitted read and denied operations.
 
 ---
 
@@ -1124,6 +643,6 @@ Back on your **Mac in `secon_version`**:
 ./k8s-sim.sh time
 ```
 
-The automatic ceiling is **72/100**. Tasks 1, 6, 15 and 16 receive `PASS CONFIG` or `FAIL CONFIG`, followed by individual requirements. They earn their task weight only when every check passes. `MANUAL` means the remaining task requires external evidence that this simulator cannot verify automatically. `ERROR` means evidence could not be read, not that the task was necessarily solved incorrectly. See [EXAM-NOTES.md](EXAM-NOTES.md) for the full breakdown.
+The current revision grades all **100 points** locally. Older attempts use their original scoring rules. Tasks 1 and 6 receive `PASS CONFIG` or `FAIL CONFIG`, followed by individual requirements. They earn their task weight only when every check passes. `MANUAL` means the remaining task requires external evidence that this simulator cannot verify automatically. `ERROR` means evidence could not be read, not that the task was necessarily solved incorrectly. See [EXAM-NOTES.md](EXAM-NOTES.md) for the full breakdown.
 
 Use this guide to review individual tasks without restarting. Run `./k8s-sim.sh start` only when you want to archive the current attempt and create a fresh exam.

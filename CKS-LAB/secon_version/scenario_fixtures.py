@@ -58,8 +58,8 @@ def flag(text, name, replacement=None, binary=None):
     return '\n'.join(lines) + '\n'
 
 
-def component_fixtures(kubelet, etcd, api):
-    """Return five text fixtures, requiring every assigned repair to be wrong."""
+def component_fixtures(kubelet, etcd, api, *, legacy_api=True):
+    """Return text fixtures, requiring every assigned repair to be wrong."""
     for path, value in [
         (('authentication', 'anonymous', 'enabled'), 'true'),
         (('authentication', 'webhook', 'enabled'), 'false'),
@@ -73,19 +73,20 @@ def component_fixtures(kubelet, etcd, api):
         raise FixtureError('Expected matching absolute client/peer etcd CA paths.')
     etcd = flag(etcd, 'client-cert-auth', 'false', 'etcd')
     etcd = flag(etcd, 'trusted-ca-file', '/opt/cks-lab/exam/incorrect-ca.crt', 'etcd')
-    api = flag(api, 'anonymous-auth', 'true', 'kube-apiserver')
-    api = flag(api, 'authorization-mode', 'AlwaysAllow', 'kube-apiserver')
-    plugins = [p for p in (flag(api, 'enable-admission-plugins') or '').split(',')
-               if p and p not in ('NodeRestriction', 'ImagePolicyWebhook')]
-    api = flag(api, 'enable-admission-plugins', ','.join(plugins) or 'NamespaceLifecycle', 'kube-apiserver')
-    disabled = set(filter(None, (flag(api, 'disable-admission-plugins') or '').split(',')))
-    disabled.update(('NodeRestriction', 'ImagePolicyWebhook'))
-    api = flag(api, 'disable-admission-plugins', ','.join(sorted(disabled)), 'kube-apiserver')
+    if legacy_api:
+        api = flag(api, 'anonymous-auth', 'true', 'kube-apiserver')
+        api = flag(api, 'authorization-mode', 'AlwaysAllow', 'kube-apiserver')
+        plugins = [p for p in (flag(api, 'enable-admission-plugins') or '').split(',')
+                   if p and p not in ('NodeRestriction', 'ImagePolicyWebhook')]
+        api = flag(api, 'enable-admission-plugins', ','.join(plugins) or 'NamespaceLifecycle', 'kube-apiserver')
+        disabled = set(filter(None, (flag(api, 'disable-admission-plugins') or '').split(',')))
+        disabled.update(('NodeRestriction', 'ImagePolicyWebhook'))
+        api = flag(api, 'disable-admission-plugins', ','.join(sorted(disabled)), 'kube-apiserver')
+        api = flag(api, 'admission-control-config-file', '/opt/cks-lab/image-config/incorrect-config.yaml', 'kube-apiserver')
     for name, value in {
         'audit-policy-file': '/opt/cks-lab/audit/incorrect-policy.yaml',
         'audit-log-path': '/tmp/incorrect-audit.log',
         'audit-log-maxbackup': '0', 'audit-log-maxage': '0', 'audit-log-maxsize': '0',
-        'admission-control-config-file': '/opt/cks-lab/image-config/incorrect-config.yaml',
     }.items():
         api = flag(api, name, value, 'kube-apiserver')
     # An audit-enabled custom source requires mount surgery we cannot safely
@@ -100,13 +101,14 @@ def component_fixtures(kubelet, etcd, api):
                  '      kubeConfigFile: /opt/cks-lab/image-config/webhook-kubeconfig.yaml\n'
                  '      defaultAllow: true\n')
     result = {'exam/kubelet-config.yaml': kubelet, 'exam/etcd.yaml': etcd,
-              'exam/kube-apiserver.yaml': api, 'audit/audit-policy.yaml': audit,
-              'image-config/admission-configuration.yaml': admission}
-    verify_component_faults(result)
+              'exam/kube-apiserver.yaml': api, 'audit/audit-policy.yaml': audit}
+    if legacy_api:
+        result['image-config/admission-configuration.yaml'] = admission
+    verify_component_faults(result, legacy_api=legacy_api)
     return result
 
 
-def verify_component_faults(fixtures):
+def verify_component_faults(fixtures, *, legacy_api=True):
     kubelet, etcd, api = (fixtures['exam/' + name] for name in
                           ('kubelet-config.yaml', 'etcd.yaml', 'kube-apiserver.yaml'))
     checks = {
@@ -118,20 +120,24 @@ def verify_component_faults(fixtures):
         '06.audit-coverage': 'verbs: ["create"]' in fixtures['audit/audit-policy.yaml'] and fixtures['audit/audit-policy.yaml'].endswith('- level: None\n'),
         '06.secret-bodies': 'level: RequestResponse' in fixtures['audit/audit-policy.yaml'] and '"secrets"' in fixtures['audit/audit-policy.yaml'],
         '06.audit-mounts': not re.search(r'mountPath:.*(?:/opt/cks-lab/audit|/var/log/k8s)', api),
-        '15.failure-policy': 'defaultAllow: true' in fixtures['image-config/admission-configuration.yaml'],
-        '15.admission-config-path': flag(api, 'admission-control-config-file') != '/opt/cks-lab/image-config/admission-configuration.yaml',
-        '15.plugin-disabled': 'ImagePolicyWebhook' in (flag(api, 'disable-admission-plugins') or '').split(','),
-        '15.file-mounts': not re.search(r'mountPath:.*\/opt/cks-lab/image-config', api),
-        '16.anonymous-authentication': flag(api, 'anonymous-auth') == 'true',
-        '16.authorization': flag(api, 'authorization-mode') == 'AlwaysAllow',
-        '16.node-restriction-disabled': 'NodeRestriction' in (flag(api, 'disable-admission-plugins') or '').split(','),
     }
+    if legacy_api:
+        checks.update({
+            '15.failure-policy': 'defaultAllow: true' in fixtures['image-config/admission-configuration.yaml'],
+            '15.admission-config-path': flag(api, 'admission-control-config-file') != '/opt/cks-lab/image-config/admission-configuration.yaml',
+            '15.plugin-disabled': 'ImagePolicyWebhook' in (flag(api, 'disable-admission-plugins') or '').split(','),
+            '15.file-mounts': not re.search(r'mountPath:.*\/opt/cks-lab/image-config', api),
+            '16.anonymous-authentication': flag(api, 'anonymous-auth') == 'true',
+            '16.authorization': flag(api, 'authorization-mode') == 'AlwaysAllow',
+            '16.node-restriction-disabled': 'NodeRestriction' in (flag(api, 'disable-admission-plugins') or '').split(','),
+        })
     for name, value in {'audit-policy-file': '/opt/cks-lab/audit/audit-policy.yaml',
                         'audit-log-path': '/var/log/k8s/audit.log',
                         'audit-log-maxbackup': '2', 'audit-log-maxage': '7', 'audit-log-maxsize': '10'}.items():
         checks['06.' + name] = flag(api, name) != value
-    for plugin, task in [('ImagePolicyWebhook', '15'), ('NodeRestriction', '16')]:
-        checks[task + '.plugin-not-enabled'] = plugin not in (flag(api, 'enable-admission-plugins') or '').split(',')
+    if legacy_api:
+        for plugin, task in [('ImagePolicyWebhook', '15'), ('NodeRestriction', '16')]:
+            checks[task + '.plugin-not-enabled'] = plugin not in (flag(api, 'enable-admission-plugins') or '').split(',')
     failed = [name for name, broken in checks.items() if not broken]
     if failed:
         raise FixtureError('Starting configuration already satisfies assigned repairs: ' + ', '.join(failed))
@@ -143,11 +149,16 @@ def insecure_container(uid=0):
             'privileged': True, 'allowPrivilegeEscalation': True}
 
 
-def verify_workload_faults(objects):
+def verify_workload_faults(objects, *, include_build=True, include_immutable=True):
     by_name = {(o['kind'], o['metadata']['namespace'], o['metadata']['name']): o
                for o in objects if 'namespace' in o.get('metadata', {})}
     checks = {}
-    for task, ns, name in [('03', 'exam-build', 'build-app'), ('05', 'exam-immutable', 'immutable-app')]:
+    runtime_tasks = []
+    if include_build:
+        runtime_tasks.append(('03', 'exam-build', 'build-app'))
+    if include_immutable:
+        runtime_tasks.append(('05', 'exam-immutable', 'immutable-app'))
+    for task, ns, name in runtime_tasks:
         c = by_name['Deployment', ns, name]['spec']['template']['spec']['containers'][0]
         sc = c['securityContext']
         for field, value in insecure_container().items():
@@ -179,3 +190,27 @@ def verify_workload_faults(objects):
     if failed:
         raise FixtureError('Starting workload already satisfies assigned repairs: ' + ', '.join(failed))
     return checks
+
+
+def immutability_pods(namespace, contexts):
+    names = ('catalog', 'gateway', 'ledger', 'notifier')
+    return [{
+        'apiVersion': 'v1', 'kind': 'Pod',
+        'metadata': {'name': name, 'namespace': namespace},
+        'spec': {
+            'automountServiceAccountToken': False,
+            'terminationGracePeriodSeconds': 1,
+            'containers': [{
+                'name': 'app', 'image': 'busybox:1.37', 'command': ['sleep', '86400'],
+                'securityContext': context,
+            }],
+        },
+    } for name, context in zip(names, contexts)]
+
+
+def immutable_pod(pod):
+    containers = pod.get('spec', {}).get('containers', [])
+    return bool(containers) and all(
+        c.get('securityContext', {}).get('readOnlyRootFilesystem') is True
+        and c.get('securityContext', {}).get('privileged') is not True
+        for c in containers)

@@ -139,6 +139,16 @@ class ComponentFixtureTests(unittest.TestCase):
         with self.assertRaisesRegex(fixtures.FixtureError, '01.anonymous-authentication'):
             fixtures.verify_component_faults(result)
 
+    def test_current_audit_fixture_preserves_existing_api_authentication_and_admission_flags(self):
+        kubelet, etcd, original = component_sources()
+        result = fixtures.component_fixtures(kubelet, etcd, original, legacy_api=False)
+        staged = result['exam/kube-apiserver.yaml']
+        for name in ('anonymous-auth', 'authorization-mode', 'enable-admission-plugins',
+                     'disable-admission-plugins', 'admission-control-config-file'):
+            self.assertEqual(fixtures.flag(staged, name), fixtures.flag(original, name), name)
+        self.assertNotIn('image-config/admission-configuration.yaml', result)
+        self.assertTrue(all(fixtures.verify_component_faults(result, legacy_api=False).values()))
+
     def test_upload_round_trip_writes_only_staging_paths(self):
         sources = dict(zip(('/var/lib/kubelet/config.yaml', '/etc/kubernetes/manifests/etcd.yaml', '/etc/kubernetes/manifests/kube-apiserver.yaml'), component_sources()))
         writes, calls = {}, []
@@ -211,14 +221,12 @@ class WorkloadFixtureTests(unittest.TestCase):
                 return {'items': []}
             if name == 'inventory':
                 return exam.deployment('inventory', 'exam-supply', [{'name': 'amber'}, {'name': 'cobalt'}])
-            if namespace == 'exam-runtime':
-                return {'spec': {'replicas': 1}}
             return by_key[kind_names[kind], namespace, name]
         with tempfile.TemporaryDirectory() as folder, patch.object(exam, 'FILES', Path(folder)), patch.object(exam.core, 'get', side_effect=get):
-            (Path(folder) / 'Dockerfile').write_text('FROM busybox:1.37\nUSER root\n')
-            (Path(folder) / 'falco_rules.local.yaml').write_text('# Add a rule\n')
+            exam.q3_image.stage(Path(folder) / 'q3', 'fixture-attempt')
+            (Path(folder) / 'falco_rules.local.yaml').write_text(exam.q4_falco.NGINX_STARTER)
             self.assertTrue(all(exam.verify_starting_workloads().values()))
-            objects[0]['spec']['template']['spec']['containers'][0]['securityContext']['privileged'] = False
+            objects[4]['spec']['template']['spec']['containers'][0]['securityContext']['privileged'] = False
             with self.assertRaises(fixtures.FixtureError):
                 exam.verify_starting_workloads()
 

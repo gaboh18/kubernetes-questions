@@ -1,6 +1,6 @@
 # Second CKS mock exam
 
-This folder contains the 16-task, two-hour mock, its solutions and supporting files.
+The timed section has 16 locally graded tasks worth 100 points.
 
 - [EXAM.md](EXAM.md): 16 exam-style questions with host information, context and task requirements.
 - [EXAM-NOTES.md](EXAM-NOTES.md): lab prerequisites, file locations, scoring limits and verification notes.
@@ -18,7 +18,7 @@ Git leaves each Mac's ignored `.cks-state` directory intact. Run `./k8s-sim.sh s
 
 ## Start the mock
 
-1. Open **Docker Desktop** and wait for its engine to be running. The simulator creates and configures its own two-node Minikube cluster; you do not need to start a Minikube container manually. Prerequisites are Minikube, a compatible kubectl client, Python 3 and OpenSSL, as described in the parent README.
+1. Open **Docker Desktop** and wait for its engine to be running. The simulator creates and configures its own two-node Minikube cluster; you do not need to start a Minikube container manually. Install Minikube, kubectl, Python 3, OpenSSL and Helm. Setup fetches the pinned kind binary and images when needed.
 2. Open a terminal and run:
 
 ```bash
@@ -37,6 +37,8 @@ cd /Users/gabo/Documents/Proyectos/kubernetes-questions/CKS-LAB/secon_version
 Read [EXAM.md](EXAM.md) during your attempt and open [EXAM-SOLUTIONS.md](EXAM-SOLUTIONS.md) afterwards. The launcher also accepts the former `start --exam` spelling.
 
 ## Work on the tasks
+
+All 16 tasks use the local timer. Q10, Q14 and Q15 share an auxiliary kind cluster with kubeadm, Cilium/SPIRE, and Istio sidecars. Q16 uses live authorization checks in Minikube. Q13 uses a separate Docker-in-Docker daemon. Setup downloads checksum-pinned kind on macOS and requires Docker Desktop, Helm, and registry/package access before starting the timer. The auxiliary commands use a separate kubeconfig. Q10 drains the node that hosts the Q14 application, so complete the uncordon and rollout before scoring Q14 if you start the upgrade first.
 
 Use the simulator wrapper for Kubernetes commands so they target the lab regardless of your current context:
 
@@ -61,7 +63,7 @@ Inside either SSH node, use `kubectl` directly:
 ```bash
 kubectl get nodes
 kubectl get pods -A
-kubectl edit deployment build-app -n exam-build
+kubectl get pods -n exam-immutable
 ```
 
 Setup exposes the bundled, cluster-matching client and a private kubeconfig on both nodes, for the SSH user and `sudo -i`. It uses the lab API address reachable between nodes and keeps TLS verification enabled. Existing shell sessions can run `source /etc/profile.d/cks-lab-kubectl.sh` or reconnect to pick up the connection setting.
@@ -86,7 +88,7 @@ If plain kubectl tries `http://localhost:8080`, it is not using the lab endpoint
 The simulator uses **Vim** as its preferred editor. `kubectl edit` through the wrapper opens Vim on your Mac when it is installed:
 
 ```bash
-./k8s-sim.sh kubectl edit deployment build-app -n exam-build
+./k8s-sim.sh kubectl get pods -n exam-immutable
 ```
 
 Inside either node, edit files directly with Vim:
@@ -104,6 +106,12 @@ export EDITOR=vim VISUAL=vim KUBE_EDITOR=vim
 ```
 
 ## Timer and scoring
+
+Q8 starts with Traefik, a ready web Service, and a certificate/key signed by a local CA. `score --task 8` probes redirect and trusted HTTPS from within the cluster.
+
+Q3 uses real local Docker builds and Trivy HIGH/CRITICAL scans. Setup prepares both base images and the vulnerability database before the timer. Candidate scans use the cached database with networking disabled. Q11 uses the same local Trivy runner for SPDX reports. See the [Q3 walkthrough](EXAM-SOLUTIONS.md#task-03--build-and-scan-a-hardened-image).
+
+New attempts prepare the pinned Falco and NGINX images and check the modern eBPF engine and container identity before the timer starts. Q4's `./k8s-sim.sh falco-capture` observes harmless process executions for 20 seconds in two disposable NGINX containers. It supplies the target Docker ID to the rule and writes the incident lines to standard output. Existing attempts retain the previous Q4 scoring and input files.
 
 Check the remaining time:
 
@@ -123,7 +131,7 @@ Check one answer at a time, for example question 1:
 ./k8s-sim.sh score --task 1
 ```
 
-Scoring rereads the saved node files each time. Tasks 1, 6, 15 and 16 show `PASS CONFIG`/`FAIL CONFIG` with individual PASS/FAIL requirements; invalid YAML, duplicate keys/flags and unreadable evidence show `ERROR`. All required checks must pass to earn that task's points. These checks do not activate copied configuration or test live component enforcement. A YAML parser is bundled, so no package installation is needed. Updating the grader preserves your current answers and timer; no new exam is required.
+Scoring rereads the saved node files each time. Tasks 1 and 6 show `PASS CONFIG`/`FAIL CONFIG` with individual PASS/FAIL requirements; invalid YAML, duplicate keys/flags and unreadable evidence show `ERROR`. All required checks must pass to earn that task's points. These checks do not activate copied configuration or test live component enforcement. A YAML parser is bundled, so no package installation is needed. Updating the grader preserves your current answers and timer; no new exam is required.
 
 The timer displays `EXPIRED` when time runs out. Expiry is advisory: your work remains available and you can still score it.
 
@@ -135,9 +143,9 @@ When you want to remove the lab cluster, run:
 ./k8s-sim.sh cleanup
 ```
 
-Manual cleanup is optional. For another attempt, simply run `./k8s-sim.sh start` again: it archives the old attempt and performs cleanup automatically. Manual `cleanup` removes only the owned `cks-lab` profile and retains your local answer files.
+Manual cleanup is optional. For another attempt, simply run `./k8s-sim.sh start` again: it archives the old attempt and performs cleanup automatically. Manual `cleanup` removes the owned `cks-lab` profile and auxiliary hosts. It retains your local answer files.
 
-Backups are kept in the parent `.cks-state/archives/<timestamp>_<unique-id>/` directory. Each contains the previous `jumpbox/` and session metadata. When a previous cluster is available, `cluster-resources.json` saves its workload/configuration objects and `node-files.tar.gz` saves its `/opt/cks-lab` files. Archives are private to your user because they include lab Secrets and certificate keys. The new archive path is printed during startup. Archives are never removed automatically.
+Backups are kept in the parent `.cks-state/archives/<timestamp>_<unique-id>/` directory. Each contains the previous `jumpbox/` and session metadata. When a previous cluster is available, `cluster-resources.json` saves its workload/configuration objects and `node-files.tar.gz` saves its `/opt/cks-lab` files. When available, the archive includes auxiliary cluster objects and evidence scores. Archives are private to your user because they include lab Secrets and certificate keys. The new archive path is printed during startup. Archives are never removed automatically.
 
 Startup stops before deleting the old cluster if it cannot verify ownership or create the backup. If local answers change after the snapshot, it retains those files and stops before starting the new exam. If the API is unavailable, restore lab access first. If deletion fails, the current local answers and timer remain in place and the backup is retained.
 
@@ -147,7 +155,7 @@ The mock shares the parent simulator's guarded runtime, `cks-lab` profile and `.
 
 Run the task and solution commands from `secon_version`. **For Mac commands such as `vim`, use `../.cks-state/jumpbox/exam/`; shared certificates are in `../.cks-state/jumpbox/`.** The launcher resolves file arguments passed to its kubectl wrapper from the parent `CKS-LAB` directory, so wrapper arguments such as `--cert=.cks-state/jumpbox/tls.crt` omit `../`. Commands in the solution guide use the appropriate path for each case. Node paths such as `/opt/cks-lab/exam` are inside the node and stay the same.
 
-The automatic score ceiling is 72/100: 47 workload/replay points plus 25 configuration-copy points. The remaining 28 require manual/external evidence. Scenario revision 2 starts the assigned local controls in explicitly incorrect states and audits those faults before the timer begins. See [the starting-state contract](EXAM-NOTES.md#starting-state-contract). Updating the files preserves your current attempt; run `start` when ready to archive it and begin the revised scenarios.
+The timed section has 16 locally graded tasks worth 100 points.
 
 Run the mock-specific offline tests from this folder:
 

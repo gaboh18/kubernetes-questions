@@ -1,6 +1,6 @@
 # CKS practice exam
 
-**Time allowed:** 120 minutes · **Tasks:** 16 · **Total weight:** 100%
+**Timed section:** 120 minutes · **Local tasks:** 16 · **Total weight:** 100%
 
 These are original practice questions. The host information and task layout approximate the exam experience; question wording and weights are local training choices.
 
@@ -8,7 +8,9 @@ Start from `secon_version` with `./k8s-sim.sh start`. The timer begins after set
 
 For tasks assigned to `cks-lab`, connect from your Mac with `./k8s-sim.sh ssh` and use `kubectl` inside that session. Use `sudo` when required. Return to your Mac with `exit` between host tasks. Alternatively, run cluster commands from your Mac with `./k8s-sim.sh kubectl ...`.
 
-Paths beginning with `/opt/cks-lab` are inside the node. Paths beginning with `../.cks-state` are on your Mac, relative to `secon_version`. External hosts and controllers are not created by this simulator. Edit only the specified component copies; leave active Minikube component files unchanged.
+Paths beginning with `/opt/cks-lab` are inside the node. Paths beginning with `../.cks-state` are on your Mac, relative to `secon_version`. Setup prepares Traefik, an auxiliary kubeadm cluster with Cilium and Istio, and an isolated Docker daemon before starting the timer. Edit only the specified component copies; leave active Minikube component files unchanged.
+
+Each task includes a reference link for this practice lab. For the actual exam, follow the [Linux Foundation resource rules](https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed#certified-kubernetes-security-specialist-cks).
 
 Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions](EXAM-SOLUTIONS.md) after your attempt.
 
@@ -20,6 +22,7 @@ Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions]
 
 > **Host:** `cks-lab` · **Scope:** configuration copies
 > **Files:** `/opt/cks-lab/exam/kubelet-config.yaml`, `/opt/cks-lab/exam/etcd.yaml`
+> **Reference:** [Kubelet configuration](https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/)
 
 **Context**
 
@@ -44,6 +47,7 @@ Save the corrected copies at their original paths. Do not apply them to the runn
 > **Host:** `cks-lab` · **Namespace:** `exam-tls`
 > **Deployment:** `certificate-reader`
 > **Input files on your Mac:** `../.cks-state/jumpbox/tls.crt`, `../.cks-state/jumpbox/tls.key`
+> **Reference:** [TLS Secret](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_secret_tls/)
 
 **Context**
 
@@ -57,71 +61,47 @@ Restore the Deployment to one available replica. Preserve its existing read-only
 
 ---
 
-## Task 03 | Harden an image and Deployment
+## Task 03 | Build and scan a hardened image
 
 **Weight:** 7%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-build`
-> **Deployment:** `build-app`
-> **File on your Mac:** `../.cks-state/jumpbox/exam/Dockerfile`
+> **Environment:** local Docker and Trivy, started from your Mac
+> **Build context and outputs:** `../.cks-state/jumpbox/exam/q3/`
+> **Reference:** [Trivy image options](https://trivy.dev/docs/latest/guide/references/configuration/cli/trivy_image/)
 
-**Context**
+Build the supplied Dockerfile as `cks-q3:before`. Scan it for HIGH and CRITICAL vulnerabilities and save the report to `before-scan.txt` in the build context.
 
-An application image and its Deployment must satisfy the organization's container security requirements.
+Update the Dockerfile to use the supplied `alpine:3.24` base, remove the unused build cache from the image, and run the existing application as `nobody`. Keep the application and its command intact.
 
-**Task**
-
-Modify the supplied Dockerfile so that the final image stage uses the existing user `nobody`.
-
-Update the Deployment so that its application container:
-
-- Runs with effective UID `65535`.
-- Uses a read-only root filesystem.
-- Runs without privileged access or privilege escalation.
-
-Keep one replica available and save the Dockerfile at its original path. Updating the Deployment image is not required for this local task.
+Build `cks-q3:after`. Confirm that it is smaller than the baseline and scan it with the same severity filter. Save the report to `after-scan.txt` and compare the findings. Both bases and the Trivy database are prepared before the timer starts. Use `./k8s-sim.sh image-scan before` and `./k8s-sim.sh image-scan after` to scan the local tags.
 
 ---
 
-## Task 04 | Investigate and contain a workload
+## Task 04 | Capture process execution with Falco
 
 **Weight:** 7%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-runtime`
-> **Evidence on your Mac:** `../.cks-state/jumpbox/exam/runtime-events.jsonl`
-> **Outputs on your Mac:** `../.cks-state/jumpbox/exam/incident.json`, `../.cks-state/jumpbox/exam/falco_rules.local.yaml`
-> **Scope:** supplied event replay; Falco execution requires an external runtime lab
+> **Environment:** local Falco runner, started from your Mac
+> **Target:** the NGINX container whose current Docker ID is in the supplied Falco list `q4_target_ids`
+> **Files on your Mac:** `../.cks-state/jumpbox/exam/falco_rules.local.yaml`, `../.cks-state/jumpbox/exam/falco-incident.txt`
+> **Reference:** [Falco rule fields](https://falco.org/docs/reference/rules/supported-fields/)
 
-**Context**
+Complete the Falco rule to record process executions from the target NGINX container. Filter on `container.id` using `q4_target_ids`. The runner starts two NGINX containers from the same image, so the image name alone matches both.
 
-Captured runtime events indicate that one of the namespace's workloads opened `/dev/mem`.
-
-**Task**
-
-Identify the Pod responsible and its owning Deployment. Scale only that Deployment to zero replicas, leaving the other two Deployments available.
-
-Write the identified `namespace`, `pod` and `deployment` as fields in `incident.json`.
-
-Write a Falco rule in `falco_rules.local.yaml` that detects read or write opens of `/dev/mem` and emits an alert with priority `WARNING`.
+Format each incident as `timestamp,uid,processName` using Falco output fields. Run `./k8s-sim.sh falco-capture` for the supplied 20-second observation and save its output to `falco-incident.txt`.
 
 ---
 
-## Task 05 | Enforce container immutability
+## Task 05 | Triage immutable Pods
 
 **Weight:** 6%
 
 > **Host:** `cks-lab` · **Namespace:** `exam-immutable`
-> **Deployment:** `immutable-app`
+> **Reference:** [Pod security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/)
 
-**Context**
+Inspect the standalone Pods in this namespace. Delete each Pod with any container that is privileged or whose root filesystem is writable. Treat a missing `readOnlyRootFilesystem` setting as writable.
 
-The application must run with a restricted identity and an immutable root filesystem.
-
-**Task**
-
-Update the Deployment so that its application container runs with effective UID `30000`, has a read-only root filesystem and runs without privileged access or privilege escalation.
-
-Ensure one replica is available with the required runtime settings.
+Leave the original compliant Pod running. Delete only the noncompliant Pods.
 
 ---
 
@@ -131,6 +111,7 @@ Ensure one replica is available with the required runtime settings.
 
 > **Host:** `cks-lab` · **Scope:** configuration copies
 > **Files:** `/opt/cks-lab/audit/audit-policy.yaml`, `/opt/cks-lab/exam/kube-apiserver.yaml`
+> **Reference:** [Kubernetes auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/)
 
 **Context**
 
@@ -159,6 +140,7 @@ Include the required policy and log mounts, with the policy mounted read-only. P
 
 > **Host:** `cks-lab` · **Namespace:** `exam-backend`
 > **Target Pods:** `app=api`
+> **Reference:** [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
 **Context**
 
@@ -170,7 +152,7 @@ Create a NetworkPolicy named `default-deny-ingress` that selects all Pods in `ex
 
 Add a policy allowing only Pods in namespace `exam-allowed` to reach Pods labeled `app=api` on TCP port `8080`.
 
-Keep egress unrestricted. Preserve the existing workloads and `probe` Pods. Connections from `exam-allowed` must succeed; connections from `exam-denied` and other Pods in `exam-backend` must be blocked.
+Use ingress-only policies and leave egress unrestricted. Preserve the existing workloads and `probe` Pods. Connections from `exam-allowed` must succeed; connections from `exam-denied` and other Pods in `exam-backend` must be blocked.
 
 ---
 
@@ -179,20 +161,13 @@ Keep egress unrestricted. Preserve the existing workloads and `probe` Pods. Conn
 **Weight:** 6%
 
 > **Host:** `cks-lab` · **Namespace:** `exam-ingress`
-> **Service:** `web`, port `80`
-> **Prerequisite:** a working Ingress controller installed separately
+> **Backend:** Service `web:80` · **IngressClass:** `cks-traefik`
+> **TLS files on your Mac:** `../.cks-state/jumpbox/exam/q8/tls.crt`, `tls.key` in the same directory
+> **Reference:** [Traefik Ingress options](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/)
 
-**Context**
+Expose `exam.cks.local` using an Ingress with a Prefix route for `/` to `web:80`. Create a TLS Secret from the supplied certificate and key. Traefik and its `web` and `websecure` entrypoints are ready before the timer.
 
-An existing application must be available through a TLS-protected endpoint.
-
-**Task**
-
-Create an Ingress for host `exam.cks.local` that routes path `/` to Service `web` on port `80`.
-
-Configure TLS termination using a certificate and TLS Secret in `exam-ingress`. Configure the installed controller to redirect HTTP requests to HTTPS.
-
-Verify the HTTP redirect and a successful HTTPS response using the correct host name and a trusted certificate.
+Configure an HTTP Ingress on `web` to redirect requests to HTTPS using the supplied Traefik middleware `redirect-https@file`. Serve the application on `websecure` using the TLS Secret. Run `./k8s-sim.sh score --task 8` to verify the redirect, certificate trust, hostname and backend response through the controller.
 
 ---
 
@@ -202,6 +177,7 @@ Verify the HTTP redirect and a successful HTTPS response using the correct host 
 
 > **Host:** `cks-lab` · **Namespace:** `exam-tokens`
 > **ServiceAccount:** `app-sa` · **Existing Pod:** `token-client`
+> **Reference:** [ServiceAccount token projection](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#serviceaccount-token-volume-projection)
 
 **Context**
 
@@ -229,20 +205,13 @@ Preserve the application image and long-running command and ensure the replaceme
 
 **Weight:** 7%
 
-> **Host:** a separate disposable kubeadm-managed worker
-> **Prerequisite:** a Linux kubeadm cluster with the worker one patch version behind its control plane; not provisioned by this simulator
+> **Environment:** local kubeadm cluster. Use `./k8s-sim.sh ops-kubectl` to administer it and `./k8s-sim.sh ops-worker` for the worker shell.
+> **Starting state:** control plane v1.35.8, worker v1.35.7, target Debian packages staged under `/opt/cks-upgrade/`
+> **Reference:** [Upgrade Linux worker nodes](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/upgrading-linux-nodes/)
 
-**Context**
+Drain the worker and upgrade its kubeadm, kubectl and kubelet packages to v1.35.8. Run the kubeadm worker configuration upgrade, restore the package holds and restart kubelet. Return the original worker to a Ready, schedulable state.
 
-A worker node requires a patch upgrade to match its control plane.
-
-**Task**
-
-Upgrade the worker to the control plane's Kubernetes patch version using the packages available in its configured repository.
-
-Drain the node appropriately, upgrade kubeadm and the node configuration, upgrade the node packages and restore package holds. Restart the required service and return the node to a schedulable state.
-
-Verify the resulting version, Ready condition and workload recovery. Preserve workload data.
+Restore the `exam-upgrade/workload` Deployment on that worker. Preserve its existing persistent volume claim and data.
 
 ---
 
@@ -253,7 +222,8 @@ Verify the resulting version, Ready condition and workload recovery. Preserve wo
 > **Host:** `cks-lab` · **Namespace:** `exam-supply`
 > **Deployment:** `inventory` · **Containers:** `amber`, `cobalt`
 > **Outputs on your Mac:** `../.cks-state/jumpbox/exam/amber.spdx`, `../.cks-state/jumpbox/exam/cobalt.spdx`, `../.cks-state/jumpbox/exam/findings.json`
-> **Prerequisite:** a separately installed image SBOM tool
+> **Tool:** the local Trivy runner. Use `./k8s-sim.sh image-sbom IMAGE` from your Mac.
+> **Reference:** [Trivy SBOM](https://trivy.dev/docs/latest/guide/supply-chain/sbom/)
 
 **Context**
 
@@ -275,6 +245,7 @@ Remove only the identified container from the Deployment. Preserve the remaining
 
 > **Host:** `cks-lab` · **Namespace:** `exam-restricted`
 > **Deployment:** `locked-app`
+> **Reference:** [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
 
 **Context**
 
@@ -292,20 +263,13 @@ Restore one available replica. Preserve Restricted enforcement on the namespace 
 
 **Weight:** 5%
 
-> **Host:** a separate disposable Linux Docker host
-> **Prerequisite:** a Docker daemon and an explicitly designated unauthorized user; not provisioned by this simulator
+> **Host:** isolated local daemon. Enter it with `./k8s-sim.sh docker-host`.
+> **Users:** unauthorized `q13guest`, authorized `q13operator`
+> **Reference:** [Docker group access](https://docs.docker.com/engine/install/linux-postinstall/)
 
-**Context**
+Remove the guest from the Docker group and restore socket ownership and mode to `root:docker` and `0660`. Preserve the operator’s access.
 
-A user who is not authorized to administer Docker has access through membership in the Docker group.
-
-**Task**
-
-Remove the designated user's Docker group membership without changing other users' access.
-
-Restore `/var/run/docker.sock` ownership to `root:docker` with permissions appropriate for owner/group access only. Verify that the user's effective sessions no longer retain unauthorized access.
-
-Perform this exercise on the separate Linux host, leaving your Mac's Docker socket unchanged.
+The guest has an existing session holding the old supplementary group. Its PID is supplied in `/tmp/cks-q13-guest.pid`. End that session and verify access through the isolated daemon.
 
 ---
 
@@ -313,62 +277,33 @@ Perform this exercise on the separate Linux host, leaving your Mac's Docker sock
 
 **Weight:** 6%
 
-> **Host:** a separate Cilium-enabled cluster administration host
-> **Namespace:** `exam-mesh` · **Target Pods:** `app=invoices`
-> **Prerequisite:** Cilium with mutual authentication and SPIRE enabled, plus the target workloads; not provisioned by this simulator
+> **Environment:** local Cilium/SPIRE cluster. Use `./k8s-sim.sh ops-kubectl`.
+> **Draft policy on your Mac:** `../.cks-state/jumpbox/exam/q14-policy.yaml`
+> **Reference:** [Cilium mutual authentication](https://docs.cilium.io/en/stable/network/servicemesh/mutual-authentication/mutual-authentication/)
 
-**Context**
+For Pods labeled `app=invoices` in `exam-mesh`, require mutual authentication for TCP/8080 from `exam-allowed`. Leave a separate TCP/8080 exception for the local host without authentication. Other application namespaces must be blocked.
 
-The invoices application must authenticate application peers while continuing to accept local host traffic.
-
-**Task**
-
-Configure policy for the target Pods so that application traffic from namespace `exam-allowed` is permitted on TCP port `8080` only with mutual authentication.
-
-Permit local host access through a separate rule that does not require mutual authentication. Keep the application rule scoped to the required namespace and port.
-
-Verify authenticated application access and the local host exception.
+Complete the draft, apply it, and verify cross-node authentication, the denied client and local-host access with `./k8s-sim.sh score --task 14`.
 
 ---
 
-## Task 15 | Make image admission fail closed
+## Task 15 | Require Istio mTLS for one workload
 
 **Weight:** 6%
 
-> **Host:** `cks-lab` · **Scope:** configuration copies
-> **Files:** `/opt/cks-lab/exam/kube-apiserver.yaml`, `/opt/cks-lab/image-config/admission-configuration.yaml`, `/opt/cks-lab/image-config/webhook-kubeconfig.yaml`
+> **Environment:** local Istio sidecar lab. Use `./k8s-sim.sh ops-kubectl`.
+> **Namespace:** `exam-istio` · **Target:** `app=mesh-web`
+> **Reference:** [Istio PeerAuthentication](https://istio.io/latest/docs/reference/config/security/peer_authentication/)
 
-**Context**
-
-Image admission must deny requests when the image policy backend cannot provide a decision.
-
-**Task**
-
-Update the supplied configuration to enable `ImagePolicyWebhook`, remove its explicit disabling and set its `defaultAllow` value to `false`.
-
-Configure the copied API server manifest with the admission configuration flag and required file mounts. Preserve other required admission plugins and unrelated settings.
-
-Retain the supplied webhook kubeconfig reference. The staged backend is a placeholder; do not activate this configuration on the running Minikube API server.
+Require mutual TLS for inbound traffic to `mesh-web` using a workload-scoped Istio `PeerAuthentication` policy. Keep the sidecar client working and block the plaintext client from `mesh-web`. The plaintext client must still reach `status-web` in the same namespace. Keep the existing workloads and Services.
 
 ---
 
-## Task 16 | Harden API server access
+## Task 16 | Grant least-privilege ConfigMap access
 
 **Weight:** 5%
 
-> **Host:** `cks-lab` · **Scope:** configuration copy
-> **File:** `/opt/cks-lab/exam/kube-apiserver.yaml`
+> **Host:** `cks-lab` · **Namespace:** `exam-rbac` · **ServiceAccount:** `storefront`
+> **Reference:** [Kubernetes RBAC and resource names](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources)
 
-**Context**
-
-The API server must enforce authenticated, authorized access and restrict the actions available to kubelets.
-
-**Task**
-
-Update the copied API server manifest to:
-
-- Disable anonymous authentication.
-- Use `Node,RBAC` authorization.
-- Enable the `NodeRestriction` admission plugin, remove its explicit disabling and preserve other required plugins.
-
-Preserve unrelated settings and your changes from the other API server tasks. Save the corrected copy at its original path, leaving the active manifest unchanged.
+Create a namespaced Role and RoleBinding granting `storefront` permission to `get` only the `storefront-config` ConfigMap in `exam-rbac`. Keep access to other ConfigMaps, Secrets, Pods and write operations denied. The same-named ConfigMap in `exam-rbac-other` must remain inaccessible.
