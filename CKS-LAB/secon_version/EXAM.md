@@ -10,7 +10,7 @@ For tasks assigned to `cks-lab`, connect from your Mac with `./k8s-sim.sh ssh` a
 
 Paths beginning with `/opt/cks-lab` are inside the node. Paths beginning with `../.cks-state` are on your Mac, relative to `secon_version`. Setup prepares Traefik, an auxiliary kubeadm cluster with Cilium and Istio, and an isolated Docker daemon before starting the timer. Edit only the specified component copies; leave active Minikube component files unchanged.
 
-Each task includes a reference link for this practice lab. For the actual exam, follow the [Linux Foundation resource rules](https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed#certified-kubernetes-security-specialist-cks).
+For the actual exam, follow the [Linux Foundation resource rules](https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed#certified-kubernetes-security-specialist-cks).
 
 Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions](EXAM-SOLUTIONS.md) after your attempt.
 
@@ -20,23 +20,14 @@ Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions]
 
 **Weight:** 7%
 
-> **Host:** `cks-lab` · **Scope:** configuration copies
-> **Files:** `/opt/cks-lab/exam/kubelet-config.yaml`, `/opt/cks-lab/exam/etcd.yaml`
-> **Reference:** [Kubelet configuration](https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/)
+> **Host** · `cks-lab` · Configuration copies
 
-**Context**
+Correct the authentication and authorization settings in these files.
 
-A security review identified five authentication and authorization faults in the supplied node and etcd configurations.
+- `/opt/cks-lab/exam/kubelet-config.yaml` · Reject anonymous requests and use webhooks for authentication and authorization.
+- `/opt/cks-lab/exam/etcd.yaml` · Require client certificates signed by the cluster's trusted CA. Use the same CA as the existing peer configuration.
 
-**Task**
-
-Update the supplied configuration files so that:
-
-- The kubelet rejects anonymous requests, enables webhook authentication and uses webhook authorization.
-- etcd requires a valid client certificate signed by its trusted CA for client connections. Restore the client CA path using the unchanged peer CA reference in the supplied manifest.
-- Existing peer TLS settings, certificate paths and data paths are preserved.
-
-Save the corrected copies at their original paths. Do not apply them to the running Minikube components.
+Save the copies in place. Preserve the peer TLS settings, server certificate and key paths, and data paths. Leave the running components untouched.
 
 ---
 
@@ -44,20 +35,11 @@ Save the corrected copies at their original paths. Do not apply them to the runn
 
 **Weight:** 5%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-tls`
-> **Deployment:** `certificate-reader`
-> **Input files on your Mac:** `../.cks-state/jumpbox/tls.crt`, `../.cks-state/jumpbox/tls.key`
-> **Reference:** [TLS Secret](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_secret_tls/)
+> **Host** · `cks-lab` · Namespace `exam-tls`
 
-**Context**
+The `certificate-reader` Deployment is missing its TLS Secret. Create a TLS Secret named `site-tls` from the supplied `tls.crt` and `tls.key`. Both files are under `../.cks-state/jumpbox/` on your Mac.
 
-The Deployment cannot start successfully because a required TLS Secret is missing.
-
-**Task**
-
-Create a TLS Secret named `site-tls` from the supplied certificate and private key in the Deployment's namespace.
-
-Restore the Deployment to one available replica. Preserve its existing read-only Secret mount at `/tls` and use the supplied certificate material.
+Restore the Deployment to one available replica with its existing read-only mount at `/tls`.
 
 ---
 
@@ -79,14 +61,13 @@ Restore the Deployment to one available replica. Preserve its existing read-only
 
 **Weight:** 7%
 
-> **Environment:** local Falco runner, started from your Mac
-> **Target:** the NGINX container whose current Docker ID is in the supplied Falco list `q4_target_ids`
-> **Files on your Mac:** `../.cks-state/jumpbox/exam/falco_rules.local.yaml`, `../.cks-state/jumpbox/exam/falco-incident.txt`
-> **Reference:** [Falco rule fields](https://falco.org/docs/reference/rules/supported-fields/)
+> **Host** · Mac terminal · Falco
 
-Complete the Falco rule to record process executions from the target NGINX container. Filter on `container.id` using `q4_target_ids`. The runner starts two NGINX containers from the same image, so the image name alone matches both.
+Complete the supplied rule in `../.cks-state/jumpbox/exam/falco_rules.local.yaml` to capture process executions in the target NGINX container only. The supplied `q4_target_ids` list identifies that container. A second container runs the same image.
 
-Format each incident as `timestamp,uid,processName` using Falco output fields. Run `./k8s-sim.sh falco-capture` for the supplied 20-second observation and save its output to `falco-incident.txt`.
+Write one comma-separated line per event with the event timestamp, numeric user ID, and process name, in that order. Save the 20-second capture to `../.cks-state/jumpbox/exam/falco-incident.txt`.
+
+**Capture tool** · `./k8s-sim.sh falco-capture` runs the observation and prints the captured events.
 
 ---
 
@@ -94,12 +75,11 @@ Format each incident as `timestamp,uid,processName` using Falco output fields. R
 
 **Weight:** 6%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-immutable`
-> **Reference:** [Pod security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/)
+> **Host** · `cks-lab` · Namespace `exam-immutable`
 
-Inspect the standalone Pods in this namespace. Delete each Pod with any container that is privileged or whose root filesystem is writable. Treat a missing `readOnlyRootFilesystem` setting as writable.
+Inspect the standalone Pods and delete each Pod that has a privileged container or a container with a writable root filesystem. A root filesystem is writable if read-only mode has not been explicitly enabled.
 
-Leave the original compliant Pod running. Delete only the noncompliant Pods.
+Leave the original compliant Pod running.
 
 ---
 
@@ -107,28 +87,13 @@ Leave the original compliant Pod running. Delete only the noncompliant Pods.
 
 **Weight:** 7%
 
-> **Host:** `cks-lab` · **Scope:** configuration copies
-> **Files:** `/opt/cks-lab/audit/audit-policy.yaml`, `/opt/cks-lab/exam/kube-apiserver.yaml`
-> **Reference:** [Kubernetes auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/)
+> **Host** · `cks-lab` · Configuration copies
 
-**Context**
+Update `/opt/cks-lab/audit/audit-policy.yaml` so it records metadata for every API request. Exclude request and response bodies.
 
-The supplied audit configuration has incomplete coverage, exposes Secret bodies and uses incorrect log settings. The cluster requires metadata for every API operation.
+Configure `/opt/cks-lab/exam/kube-apiserver.yaml` to use that policy and write audit logs to `/var/log/k8s/audit.log`. Retain at most 2 backup files for up to 7 days, with a maximum size of 10 MiB per file.
 
-**Task**
-
-Update the supplied audit policy to record request metadata for all API operations without recording request or response bodies.
-
-Configure the copied API server manifest to use that policy and these log settings:
-
-| Setting | Required value |
-| --- | --- |
-| Log path | `/var/log/k8s/audit.log` |
-| Maximum backup files | `2` |
-| Maximum age | `7` days |
-| Maximum size per file | `10 MiB` |
-
-Include the required policy and log mounts, with the policy mounted read-only. Preserve unrelated API server settings. Do not replace the active manifest.
+Make the policy and log locations available to the API server container, with read-only access to the policy. Preserve unrelated settings and leave the running API server untouched.
 
 ---
 
@@ -136,21 +101,11 @@ Include the required policy and log mounts, with the policy mounted read-only. P
 
 **Weight:** 7%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-backend`
-> **Target Pods:** `app=api`
-> **Reference:** [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+> **Host** · `cks-lab` · Namespace `exam-backend`
 
-**Context**
+Create an ingress-only NetworkPolicy named `default-deny-ingress` that denies ingress by default for all Pods in `exam-backend`. Add a separate ingress-only policy permitting Pods in `exam-allowed` to reach Pods labeled `app=api` on TCP port `8080`.
 
-The backend currently accepts connections from namespaces that should not have access.
-
-**Task**
-
-Create a NetworkPolicy named `default-deny-ingress` that selects all Pods in `exam-backend` and denies ingress by default.
-
-Add a policy allowing only Pods in namespace `exam-allowed` to reach Pods labeled `app=api` on TCP port `8080`.
-
-Use ingress-only policies and leave egress unrestricted. Preserve the existing workloads and `probe` Pods. Connections from `exam-allowed` must succeed; connections from `exam-denied` and other Pods in `exam-backend` must be blocked.
+Connections from `exam-denied` and from other Pods in `exam-backend` must be blocked. Leave egress unrestricted and preserve the existing workloads and probe Pods.
 
 ---
 
@@ -158,14 +113,11 @@ Use ingress-only policies and leave egress unrestricted. Preserve the existing w
 
 **Weight:** 6%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-ingress`
-> **Backend:** Service `web:80` · **IngressClass:** `cks-traefik`
-> **TLS files on your Mac:** `../.cks-state/jumpbox/exam/q8/tls.crt`, `tls.key` in the same directory
-> **Reference:** [Traefik Ingress options](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/)
+> **Host** · `cks-lab` · Namespace `exam-ingress`
 
-Expose `exam.cks.local` using an Ingress with a Prefix route for `/` to `web:80`. Create a TLS Secret from the supplied certificate and key. Traefik and its `web` and `websecure` entrypoints are ready before the timer.
+Expose `exam.cks.local` using IngressClass `cks-traefik`. Serve HTTPS on `websecure` with a Prefix route for `/` to Service `web` on port `80`. Use a Kubernetes TLS Secret created from the supplied `tls.crt` and `tls.key` under `../.cks-state/jumpbox/exam/q8/` on your Mac.
 
-Configure an HTTP Ingress on `web` to redirect requests to HTTPS using the supplied Traefik middleware `redirect-https@file`. Serve the application on `websecure` using the TLS Secret. Run `./k8s-sim.sh score --task 8` to verify the redirect, certificate trust, hostname and backend response through the controller.
+Requests on the `web` entrypoint must redirect to HTTPS using the supplied middleware `redirect-https@file`. The HTTPS endpoint must present the supplied certificate and return the application's response.
 
 ---
 
@@ -173,29 +125,11 @@ Configure an HTTP Ingress on `web` to redirect requests to HTTPS using the suppl
 
 **Weight:** 6%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-tokens`
-> **ServiceAccount:** `app-sa` · **Existing Pod:** `token-client`
-> **Reference:** [ServiceAccount token projection](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#serviceaccount-token-volume-projection)
+> **Host** · `cks-lab` · Namespace `exam-tokens`
 
-**Context**
+Explicitly disable automatic token mounting on both Pod `token-client` and ServiceAccount `app-sa`. Repair Pod `token-client` so it uses `app-sa` and mounts a projected ServiceAccount token at `/var/run/secrets/tokens/token`. The mount must be read-only, with audience `cks-lab` and a requested lifetime of `3600` seconds.
 
-An existing application automatically mounts API credentials and has an incorrectly configured explicit token projection.
-
-**Task**
-
-Disable automatic ServiceAccount token mounting on `app-sa` and repair the existing Pod `token-client`, keeping it on that ServiceAccount. Recreate only this Pod if required to change immutable fields.
-
-Configure the Pod with a projected ServiceAccount token having these properties:
-
-| Setting | Required value |
-| --- | --- |
-| Mount directory | `/var/run/secrets/tokens` |
-| Token filename | `token` |
-| Audience | `cks-lab` |
-| Requested lifetime | `3600` seconds |
-| Mount access | Read-only |
-
-Preserve the application image and long-running command and ensure the replacement Pod is Ready.
+Leave `token-client` Ready with its original image and command. You may recreate this Pod.
 
 ---
 
@@ -203,13 +137,15 @@ Preserve the application image and long-running command and ensure the replaceme
 
 **Weight:** 7%
 
-> **Environment:** local kubeadm cluster. Use `./k8s-sim.sh ops-kubectl` to administer it and `./k8s-sim.sh ops-worker` for the worker shell.
-> **Starting state:** control plane v1.35.8, worker v1.35.7, target Debian packages staged under `/opt/cks-upgrade/`
-> **Reference:** [Upgrade Linux worker nodes](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/upgrading-linux-nodes/)
+> **Host** · Auxiliary kubeadm cluster · Worker node
 
-Drain the worker and upgrade its kubeadm, kubectl and kubelet packages to v1.35.8. Run the kubeadm worker configuration upgrade, restore the package holds and restart kubelet. Return the original worker to a Ready, schedulable state.
+Upgrade the existing worker from v1.35.7 to v1.35.8. The control plane already runs v1.35.8 and the target packages are under `/opt/cks-upgrade/` on the worker.
 
-Restore the `exam-upgrade/workload` Deployment on that worker. Preserve its existing persistent volume claim and data.
+Drain the worker before changing it. Upgrade its kubeadm configuration and install v1.35.8 of kubeadm, kubelet, and kubectl. Leave all three packages held and return the original worker to a Ready, schedulable state.
+
+Restore Deployment `workload` in namespace `exam-upgrade` on the worker. Preserve its existing claim and stored data.
+
+**Access** · From your Mac, use `./k8s-sim.sh ops-kubectl` for cluster commands and `./k8s-sim.sh ops-worker` for the worker shell.
 
 ---
 
@@ -217,23 +153,15 @@ Restore the `exam-upgrade/workload` Deployment on that worker. Preserve its exis
 
 **Weight:** 7%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-supply`
-> **Deployment:** `inventory` · **Containers:** `amber`, `cobalt`
-> **Outputs on your Mac:** `../.cks-state/jumpbox/exam/amber.spdx`, `../.cks-state/jumpbox/exam/cobalt.spdx`, `../.cks-state/jumpbox/exam/findings.json`
-> **Tool:** the local Trivy runner. Use `./k8s-sim.sh image-sbom IMAGE` from your Mac.
-> **Reference:** [Trivy SBOM](https://trivy.dev/docs/latest/guide/supply-chain/sbom/)
+> **Host** · `cks-lab` · Namespace `exam-supply`
 
-**Context**
+Deployment `inventory` has two containers, `amber` and `cobalt`. One of their images contains `libcrypto3`.
 
-One of the Deployment's container images includes the package `libcrypto3` and must be removed from service.
+1. Generate a package-level SPDX 2.x SBOM from each container's image. Save the reports as `amber.spdx` and `cobalt.spdx`. JSON and tag/value SPDX are accepted.
+2. Save a JSON object in `findings.json` with exactly three fields, `container`, `image`, and `package`, identifying the affected container, its image reference, and the package.
+3. Remove the affected container from the Deployment. Keep the other container and its existing image. Leave one available replica.
 
-**Task**
-
-Generate an SPDX 2.x SBOM containing package data for each container image. Save each report under its corresponding container name at the paths above. JSON and tag/value SPDX formats are accepted.
-
-Identify the container whose image contains `libcrypto3`. Write a JSON object with exactly these fields to `findings.json`: `container`, `image` and `package`.
-
-Remove only the identified container from the Deployment. Preserve the remaining container and its image, and ensure the Deployment has one available replica.
+Save all three files under `../.cks-state/jumpbox/exam/` on your Mac. The supplied SBOM tool is `./k8s-sim.sh image-sbom IMAGE`.
 
 ---
 
@@ -241,19 +169,11 @@ Remove only the identified container from the Deployment. Preserve the remaining
 
 **Weight:** 6%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-restricted`
-> **Deployment:** `locked-app`
-> **Reference:** [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+> **Host** · `cks-lab` · Namespace `exam-restricted`
 
-**Context**
+Deployment `locked-app` cannot create Pods under the namespace's Restricted Pod Security policy. Correct the Deployment's Pod template and restore one available replica.
 
-The namespace enforces the Restricted Pod Security Standard. The Deployment cannot create compliant Pods.
-
-**Task**
-
-Identify and correct the Deployment's security settings so that its Pods satisfy the namespace's enforced policy.
-
-Restore one available replica. Preserve Restricted enforcement on the namespace and keep the application workload in place.
+Keep Restricted enforcement enabled and preserve the application workload.
 
 ---
 
@@ -261,13 +181,11 @@ Restore one available replica. Preserve Restricted enforcement on the namespace 
 
 **Weight:** 5%
 
-> **Host:** isolated local daemon. Enter it with `./k8s-sim.sh docker-host`.
-> **Users:** unauthorized `q13guest`, authorized `q13operator`
-> **Reference:** [Docker group access](https://docs.docker.com/engine/install/linux-postinstall/)
+> **Host** · Isolated Docker host · Access from your Mac with `./k8s-sim.sh docker-host`
 
-Remove the guest from the Docker group and restore socket ownership and mode to `root:docker` and `0660`. Preserve the operator’s access.
+Revoke Docker access for `q13guest` and preserve access for `q13operator`. Remove the guest's membership in the Docker group and restore the daemon socket to owner `root`, group `docker`, and mode `0660`.
 
-The guest has an existing session holding the old supplementary group. Its PID is supplied in `/tmp/cks-q13-guest.pid`. End that session and verify access through the isolated daemon.
+End the existing guest session identified by `/tmp/cks-q13-guest.pid`. The guest must no longer be able to access the daemon.
 
 ---
 
@@ -275,13 +193,15 @@ The guest has an existing session holding the old supplementary group. Its PID i
 
 **Weight:** 6%
 
-> **Environment:** local Cilium/SPIRE cluster. Use `./k8s-sim.sh ops-kubectl`.
-> **Draft policy on your Mac:** `../.cks-state/jumpbox/exam/q14-policy.yaml`
-> **Reference:** [Cilium mutual authentication](https://docs.cilium.io/en/stable/network/servicemesh/mutual-authentication/mutual-authentication/)
+> **Host** · Auxiliary Cilium cluster · Namespace `exam-mesh`
 
-For Pods labeled `app=invoices` in `exam-mesh`, require mutual authentication for TCP/8080 from `exam-allowed`. Leave a separate TCP/8080 exception for the local host without authentication. Other application namespaces must be blocked.
+Complete and apply the draft at `../.cks-state/jumpbox/exam/q14-policy.yaml` on your Mac. For Pods labeled `app=invoices`, enforce the following inbound access on TCP port `8080`.
 
-Complete the draft, apply it, and verify cross-node authentication, the denied client and local-host access with `./k8s-sim.sh score --task 14`.
+- Traffic from Pods in `exam-allowed` requires mutual authentication, including across nodes.
+- Traffic from the local host is allowed without mutual authentication.
+- Traffic from other application namespaces is denied.
+
+**Access** · Use `./k8s-sim.sh ops-kubectl` from your Mac.
 
 ---
 
@@ -289,11 +209,13 @@ Complete the draft, apply it, and verify cross-node authentication, the denied c
 
 **Weight:** 6%
 
-> **Environment:** local Istio sidecar lab. Use `./k8s-sim.sh ops-kubectl`.
-> **Namespace:** `exam-istio` · **Target:** `app=mesh-web`
-> **Reference:** [Istio PeerAuthentication](https://istio.io/latest/docs/reference/config/security/peer_authentication/)
+> **Host** · Auxiliary Istio cluster · Namespace `exam-istio`
 
-Require mutual TLS for inbound traffic to `mesh-web` using a workload-scoped Istio `PeerAuthentication` policy. Keep the sidecar client working and block the plaintext client from `mesh-web`. The plaintext client must still reach `status-web` in the same namespace. Keep the existing workloads and Services.
+Apply a workload-level Istio PeerAuthentication policy that requires mutual TLS for inbound traffic to Pods labeled `app=mesh-web`. The client with an Istio sidecar must still reach `mesh-web`. The plaintext client must be blocked from `mesh-web` and must still reach `status-web` in the same namespace.
+
+Preserve the existing workloads and Services.
+
+**Access** · Use `./k8s-sim.sh ops-kubectl` from your Mac.
 
 ---
 
@@ -301,7 +223,8 @@ Require mutual TLS for inbound traffic to `mesh-web` using a workload-scoped Ist
 
 **Weight:** 5%
 
-> **Host:** `cks-lab` · **Namespace:** `exam-rbac` · **ServiceAccount:** `storefront`
-> **Reference:** [Kubernetes RBAC and resource names](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources)
+> **Host** · `cks-lab` · Namespace `exam-rbac`
 
-Create a namespaced Role and RoleBinding granting `storefront` permission to `get` only the `storefront-config` ConfigMap in `exam-rbac`. Keep access to other ConfigMaps, Secrets, Pods and write operations denied. The same-named ConfigMap in `exam-rbac-other` must remain inaccessible.
+Grant ServiceAccount `storefront` permission to get only ConfigMap `storefront-config` in `exam-rbac`. Use a namespaced Role and RoleBinding.
+
+The account must have no list, watch, or write access to ConfigMaps. Other ConfigMaps, including `storefront-config` in `exam-rbac-other`, must remain inaccessible. Keep access to Secrets and Pods denied.
