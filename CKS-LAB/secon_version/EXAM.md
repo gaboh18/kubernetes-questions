@@ -6,7 +6,7 @@ These are original practice questions. The host information and task layout appr
 
 Start from `secon_version` with `./k8s-sim.sh start`. The timer begins after setup completes. Use `./k8s-sim.sh time` to check it.
 
-For tasks assigned to `cks-lab`, connect from your Mac with `./k8s-sim.sh ssh` and use `kubectl` inside that session. Use `sudo` when required. Return to your Mac with `exit` between host tasks. Alternatively, run cluster commands from your Mac with `./k8s-sim.sh kubectl ...`.
+Run the access commands shown in each task from `CKS-LAB/secon_version` on your Mac. Inside an SSH session, use plain `kubectl` for cluster commands and `sudo` when needed. Run `exit` to return to your Mac before using Mac-local files or simulator commands.
 
 Paths beginning with `/opt/cks-lab` are inside the node. Paths beginning with `../.cks-state` are on your Mac, relative to `secon_version`. Setup prepares Traefik, an auxiliary kubeadm cluster with Cilium and Istio, and an isolated Docker daemon before starting the timer. Edit only the specified component copies; leave active Minikube component files unchanged.
 
@@ -20,7 +20,9 @@ Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions]
 
 **Weight:** 7%
 
-> **Host** · `cks-lab` · Configuration copies
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Configuration copies
 
 Correct the authentication and authorization settings in these files.
 
@@ -35,7 +37,9 @@ Save the copies in place. Preserve the peer TLS settings, server certificate and
 
 **Weight:** 5%
 
-> **Host** · `cks-lab` · Namespace `exam-tls`
+> **Access** · Work from your Mac. Use `./k8s-sim.sh kubectl ...` for cluster operations on `cks-lab`. Use the Mac terminal for local files and tools.
+>
+> **Scope** · Namespace `exam-tls`
 
 The `certificate-reader` Deployment is missing its TLS Secret. Create a TLS Secret named `site-tls` from the supplied `tls.crt` and `tls.key`. Both files are under `../.cks-state/jumpbox/` on your Mac.
 
@@ -47,7 +51,9 @@ Restore the Deployment to one available replica with its existing read-only moun
 
 **Weight:** 7%
 
-**Work from the `secon_version` directory in your Mac terminal.** Use `../.cks-state/jumpbox/exam/q3/` as the Docker build context. It contains the supplied `Dockerfile` and application files. Save both reports in that directory.
+> **Access** · Work from your Mac terminal in `CKS-LAB/secon_version`.
+
+Use `../.cks-state/jumpbox/exam/q3/` as the Docker build context. It contains the supplied `Dockerfile` and application files. Save both reports in that directory.
 
 1. Before editing the Dockerfile, build the starter image as `cks-q3:before`. Scan it for `HIGH` and `CRITICAL` vulnerabilities and save the report as `before-scan.txt`.
 2. Edit the supplied Dockerfile so it uses `alpine:3.24`, leaves `build-cache.bin` out of the image, and runs as `nobody`. Preserve the application files, existing image label, and startup command.
@@ -61,7 +67,7 @@ Use the native `trivy image` command with table output and the preloaded databas
 
 **Weight:** 7%
 
-> **Host** · Mac terminal · Falco
+> **Access** · Work from your Mac terminal in `CKS-LAB/secon_version`.
 
 Complete the supplied rule in `../.cks-state/jumpbox/exam/falco_rules.local.yaml` to capture process executions in the target NGINX container only. The supplied `q4_target_ids` list identifies that container. A second container runs the same image.
 
@@ -75,7 +81,9 @@ Write one comma-separated line per event with the event timestamp, numeric user 
 
 **Weight:** 6%
 
-> **Host** · `cks-lab` · Namespace `exam-immutable`
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Namespace `exam-immutable`
 
 Inspect the standalone Pods and delete each Pod that has a privileged container or a container with a writable root filesystem. A root filesystem is writable if read-only mode has not been explicitly enabled.
 
@@ -87,7 +95,9 @@ Leave the original compliant Pod running.
 
 **Weight:** 7%
 
-> **Host** · `cks-lab` · Configuration copies
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Configuration copies
 
 Update `/opt/cks-lab/audit/audit-policy.yaml` so it records metadata for every API request. Exclude request and response bodies.
 
@@ -101,7 +111,9 @@ Mount the policy read-only in the API server container. Mount the host directory
 
 **Weight:** 7%
 
-> **Host** · `cks-lab` · Namespace `exam-backend`
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Namespace `exam-backend`
 
 Create an ingress-only NetworkPolicy named `default-deny-ingress` that denies ingress by default for all Pods in `exam-backend`. Add a separate ingress-only policy permitting Pods in `exam-allowed` to reach Pods labeled `app=api` on TCP port `8080`.
 
@@ -113,7 +125,9 @@ Connections from `exam-denied` and from other Pods in `exam-backend` must be blo
 
 **Weight:** 6%
 
-> **Host** · `cks-lab` · Namespace `exam-ingress`
+> **Access** · Work from your Mac. Use `./k8s-sim.sh kubectl ...` for cluster operations on `cks-lab`. Use the Mac terminal for local files and tools.
+>
+> **Scope** · Namespace `exam-ingress`
 
 Expose `exam.cks.local` using IngressClass `cks-traefik`. Serve HTTPS on `websecure` with a Prefix route for `/` to Service `web` on port `80`. Use a Kubernetes TLS Secret created from the supplied `tls.crt` and `tls.key` under `../.cks-state/jumpbox/exam/q8/` on your Mac.
 
@@ -125,7 +139,9 @@ Requests on the `web` entrypoint must redirect to HTTPS using the supplied middl
 
 **Weight:** 6%
 
-> **Host** · `cks-lab` · Namespace `exam-tokens`
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Namespace `exam-tokens`
 
 Explicitly disable automatic token mounting on both Pod `token-client` and ServiceAccount `app-sa`. Repair Pod `token-client` so it uses `app-sa` and mounts a projected ServiceAccount token at `/var/run/secrets/tokens/token`. The mount must be read-only, with audience `cks-lab` and a requested lifetime of `3600` seconds.
 
@@ -137,7 +153,7 @@ Leave `token-client` Ready with its original image and command. You may recreate
 
 **Weight:** 7%
 
-> **Host** · Auxiliary kubeadm cluster · Worker node
+> **Access** · From your Mac, use `./k8s-sim.sh ops-kubectl ...` for the auxiliary kubeadm cluster. Enter the worker shell with `./k8s-sim.sh ops-worker`. Run `exit` before using cluster commands again.
 
 Upgrade the existing worker from v1.35.7 to v1.35.8. The control plane already runs v1.35.8 and the target packages are under `/opt/cks-upgrade/` on the worker.
 
@@ -145,15 +161,15 @@ Drain the worker before changing it. Upgrade its kubeadm configuration and insta
 
 Restore Deployment `workload` in namespace `exam-upgrade` on the worker. Preserve its existing claim and stored data.
 
-**Access** · From your Mac, use `./k8s-sim.sh ops-kubectl` for cluster commands and `./k8s-sim.sh ops-worker` for the worker shell.
-
 ---
 
 ## Task 11 | Identify an image through its SBOM
 
 **Weight:** 7%
 
-> **Host** · `cks-lab` · Namespace `exam-supply`
+> **Access** · Work from your Mac. Use `./k8s-sim.sh kubectl ...` for cluster operations on `cks-lab`. Use the Mac terminal for local files and tools.
+>
+> **Scope** · Namespace `exam-supply`
 
 Deployment `inventory` has two containers, `amber` and `cobalt`. One of their images contains `libcrypto3`.
 
@@ -169,7 +185,9 @@ Save all three files under `../.cks-state/jumpbox/exam/` on your Mac. Use `trivy
 
 **Weight:** 6%
 
-> **Host** · `cks-lab` · Namespace `exam-restricted`
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Namespace `exam-restricted`
 
 Deployment `locked-app` cannot create Pods under the namespace's Restricted Pod Security policy. Correct the Deployment's Pod template and restore one available replica.
 
@@ -181,7 +199,7 @@ Keep Restricted enforcement enabled and preserve the application workload.
 
 **Weight:** 5%
 
-> **Host** · Isolated Docker host · Access from your Mac with `./k8s-sim.sh docker-host`
+> **Access** · From your Mac, run `./k8s-sim.sh docker-host` to enter the isolated Docker host.
 
 Revoke Docker access for `q13guest` and preserve access for `q13operator`. Remove the guest's membership in the Docker group and restore the daemon socket to owner `root`, group `docker`, and mode `0660`.
 
@@ -193,7 +211,9 @@ End the existing guest session identified by `/tmp/cks-q13-guest.pid`. The guest
 
 **Weight:** 6%
 
-> **Host** · Auxiliary Cilium cluster · Namespace `exam-mesh`
+> **Access** · Work from your Mac. Use `./k8s-sim.sh ops-kubectl ...` for the auxiliary Cilium cluster.
+>
+> **Scope** · Namespace `exam-mesh`
 
 Complete and apply the draft at `../.cks-state/jumpbox/exam/q14-policy.yaml` on your Mac. For Pods labeled `app=invoices`, enforce the following inbound access on TCP port `8080`.
 
@@ -201,21 +221,19 @@ Complete and apply the draft at `../.cks-state/jumpbox/exam/q14-policy.yaml` on 
 - Traffic from the local host is allowed without mutual authentication.
 - Traffic from other application namespaces is denied.
 
-**Access** · Use `./k8s-sim.sh ops-kubectl` from your Mac.
-
 ---
 
 ## Task 15 | Require Istio mTLS for one workload
 
 **Weight:** 6%
 
-> **Host** · Auxiliary Istio cluster · Namespace `exam-istio`
+> **Access** · Work from your Mac. Use `./k8s-sim.sh ops-kubectl ...` for the auxiliary Istio cluster.
+>
+> **Scope** · Namespace `exam-istio`
 
 Apply a workload-level Istio PeerAuthentication policy that requires mutual TLS for inbound traffic to Pods labeled `app=mesh-web`. The client with an Istio sidecar must still reach `mesh-web`. The plaintext client must be blocked from `mesh-web` and must still reach `status-web` in the same namespace.
 
 Preserve the existing workloads and Services.
-
-**Access** · Use `./k8s-sim.sh ops-kubectl` from your Mac.
 
 ---
 
@@ -223,7 +241,9 @@ Preserve the existing workloads and Services.
 
 **Weight:** 5%
 
-> **Host** · `cks-lab` · Namespace `exam-rbac`
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
+>
+> **Scope** · Namespace `exam-rbac`
 
 Grant ServiceAccount `storefront` permission to get only ConfigMap `storefront-config` in `exam-rbac`. Use a namespaced Role and RoleBinding.
 
