@@ -1,7 +1,9 @@
 """Build inputs and local Trivy evidence for Q3."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 from tempfile import NamedTemporaryFile, TemporaryFile
@@ -54,6 +56,35 @@ def trivy_scan(image_id):
     return trivy_image(image_id, '--scanners', 'vuln', '--severity', 'HIGH,CRITICAL', '--format', 'table')
 
 
+def native_trivy(*flags, env=None):
+    try:
+        result = subprocess.run(
+            ['trivy', 'image', *flags], capture_output=True, text=True, timeout=300, env=env,
+        )
+    except FileNotFoundError as error:
+        raise EvidenceError('Install the native Trivy CLI with brew install trivy.') from error
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise EvidenceError(f'Trivy did not complete: {error}') from error
+    if result.returncode:
+        raise EvidenceError(result.stderr.strip() or 'Trivy image scan failed.')
+    return result.stdout
+
+
+def native_scan(image):
+    env = os.environ.copy()
+    if not env.get('DOCKER_HOST'):
+        endpoint = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'],
+                          capture_output=True, text=True)
+        if endpoint.returncode == 0 and endpoint.stdout.strip():
+            env['DOCKER_HOST'] = endpoint.stdout.strip()
+    return native_trivy('--image-src', 'docker', '--skip-db-update', '--scanners', 'vuln',
+                        '--severity', 'HIGH,CRITICAL', image, env=env)
+
+
+def report_text(report):
+    return re.sub(r'\x1b\[[0-9;]*m', '', report).strip()
+
+
 def sbom(image):
     if image not in SBOM_IMAGES:
         raise EvidenceError('Supply one of the two Q11 fixture image references.')
@@ -76,7 +107,9 @@ def prepare():
     if result.returncode:
         raise EvidenceError(result.stderr.strip() or 'Could not prepare the Trivy vulnerability database.')
     bases = {phase: inspect(image) for phase, image in BASES.items()}
-    trivy_scan(bases['before']['Id'])
+    native_trivy('--download-db-only', '--no-progress')
+    if not native_scan(BASES['before']).strip():
+        raise EvidenceError('The native Trivy setup probe produced no report.')
     return {phase: image['RootFS']['Layers'] for phase, image in bases.items()}
 
 
@@ -141,10 +174,18 @@ def saved_report(directory, phase, image, attempt):
         return False
     try:
         report = (directory / f'{phase}-scan.txt').read_text()
-        evidence = json.loads((directory / f'.{phase}-scan.json').read_text())
-        return bool(report.strip()) and evidence == {'image': image['Id'], 'sha256': digest(report)}
-    except (OSError, ValueError):
+    except OSError:
         return False
+    if not report.strip():
+        return False
+    # Keep accepting archived attempts that used the original scan runner.
+    try:
+        evidence = json.loads((directory / f'.{phase}-scan.json').read_text())
+    except (OSError, ValueError):
+        evidence = None
+    if evidence == {'image': image['Id'], 'sha256': digest(report)}:
+        return True
+    return report_text(report) == report_text(native_scan(tag(phase)))
 
 
 def grade(directory, expected):

@@ -48,7 +48,7 @@ The timed section has 16 locally graded tasks worth 100 points.
 | --- | --- | --- |
 | 1, 6 | Parsed YAML, required settings, flags, mounts and preserved component prerequisites; automatic CONFIG checks | Apply appropriate real configuration on a separate disposable Linux control plane, verify syntax, component/API health and the intended behavior. |
 | 2 | Original certificate, valid TLS Secret, preserved mount and healthy Deployment | Inspect events and mounted material as needed. |
-| 3 | Root starter build (2), hardened non-root build (2), size reduction (1), and matching Trivy reports (1 each) | The reports are tied to the local image IDs. Results depend on the cached database. |
+| 3 | Root starter build (2), hardened non-root build (2), size reduction (1), and matching Trivy reports (1 each) | The grader rescans the local image tags with the cached database to verify both table reports. |
 | 5 | One point for each noncompliant Pod removed and three for preserving the original compliant, Ready Pod. | The grader checks the survivor’s original UID and rejects substitute Pods. |
 | 4 | Scoped live Falco process capture (4 points) and saved incident report (3 points) | The runner starts two real NGINX containers and populates `q4_target_ids` with the target’s Docker ID. Falco uses its container plugin to read that identity. |
 | 7 | Actual Calico-backed traffic from allowed, denied and same-namespace clients | Keep backend and clients healthy. Failed command execution is not proof of denied traffic. Policies are additive. |

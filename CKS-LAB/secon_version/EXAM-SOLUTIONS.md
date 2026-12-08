@@ -159,8 +159,9 @@ From `secon_version`, build and scan the starter image first:
 
 ```bash
 q3=../.cks-state/jumpbox/exam/q3
+export DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
 docker build --network=none -t cks-q3:before "$q3"
-./k8s-sim.sh image-scan before > "$q3/before-scan.txt"
+trivy image --image-src docker --skip-db-update --scanners vuln --severity HIGH,CRITICAL cks-q3:before > "$q3/before-scan.txt"
 vim "$q3/Dockerfile"
 ```
 
@@ -168,7 +169,7 @@ Change `FROM` to `FROM alpine:3.24`, delete the `COPY build-cache.bin` line, and
 
 ```bash
 docker build --network=none -t cks-q3:after "$q3"
-./k8s-sim.sh image-scan after > "$q3/after-scan.txt"
+trivy image --image-src docker --skip-db-update --scanners vuln --severity HIGH,CRITICAL cks-q3:after > "$q3/after-scan.txt"
 docker image inspect -f '{{.RepoTags}} {{.Size}}' cks-q3:before cks-q3:after
 grep 'Total:' "$q3/"*-scan.txt
 ./k8s-sim.sh score --task 3

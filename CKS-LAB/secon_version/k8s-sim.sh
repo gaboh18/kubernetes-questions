@@ -11,6 +11,7 @@ case "${1:-}" in
             echo "Usage: $0 start" >&2; exit 1
         fi
         command -v helm >/dev/null || { echo "Install Helm before starting the local Cilium exercise." >&2; exit 1; }
+        command -v trivy >/dev/null || { echo "Install Trivy before starting Q3: brew install trivy" >&2; exit 1; }
         exec bash "$LAB_DIR/k8s-sim.sh" start --exam
         ;;
     tasks) cat "$EXAM_DIR/EXAM.md" ;;

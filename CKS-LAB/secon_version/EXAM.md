@@ -53,7 +53,7 @@ Restore the Deployment to one available replica with its existing read-only moun
 2. Edit the supplied Dockerfile so it uses `alpine:3.24`, leaves `build-cache.bin` out of the image, and runs as `nobody`. Preserve the application files, existing image label, and startup command.
 3. Build the updated image as `cks-q3:after`. Leave both image tags available locally. Verify that the updated image is smaller than the starter image. Scan it for the same severities and save the report as `after-scan.txt`.
 
-**Scanner provided.** Run `./k8s-sim.sh image-scan before` or `./k8s-sim.sh image-scan after` for the corresponding image. Each command prints the filtered Trivy report to standard output. Redirect that output to the required report file.
+Use the native `trivy image` command with table output and the preloaded database. Scan the local Docker images with the database update disabled.
 
 ---
 
