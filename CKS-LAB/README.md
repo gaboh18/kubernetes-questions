@@ -26,7 +26,7 @@ On the other Mac, run `git pull --ff-only` from the repository and use the updat
 
 ## Start and work
 
-Prerequisites: a running Docker daemon, an installed compatible kubectl client, Minikube with support for your selected Kubernetes version, Python 3, Vim, and OpenSSL with `req -addext` support. The first start downloads cluster/CNI/workload images and needs internet access. No host packages or scanning tools are installed automatically. Setup ensures Vim is installed inside the owned lab nodes and configures it as their default editor before the timer starts. Lab wrapper commands also set EDITOR, VISUAL and KUBE_EDITOR to vim.
+Prerequisites: a running Docker daemon, an installed compatible kubectl client, Minikube with support for your selected Kubernetes version, Python 3, and OpenSSL with `req -addext` support. The first start downloads cluster/CNI/workload images and needs internet access. No host packages or scanning tools are installed automatically. Setup configures Vim on each lab node when available and attempts to install it if needed. A node DNS or apt failure prints a warning and setup continues. Lab wrapper commands prefer Vim if it is available on the host.
 
 ```bash
 ./k8s-sim.sh start

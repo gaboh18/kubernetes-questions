@@ -126,7 +126,13 @@ with open(os.environ['TEST_LOG'], 'a') as log:
 args = [a for a in args if a != '--context=cks-lab']
 if args[0] == 'profile':
     print(os.environ['PROFILES']); sys.exit(0)
+if args[0] == 'version':
+    sys.exit(0)
 assert args[:2] == ['-p', 'cks-lab'], args
+if args[2:6] == ['kubectl', '--', 'config', 'view']:
+    print(os.environ.get('LAB_ENDPOINT', 'https://127.0.0.1:8443')); sys.exit(0)
+if '--raw=/readyz' in args and os.environ.get('FAIL_READYZ') == '1':
+    sys.exit(1)
 if args[2:6] == ['kubectl', '--', 'config', 'current-context']:
     print(os.environ.get('CURRENT_CONTEXT', '')); sys.exit(0)
 if args[2:5] == ['kubectl', '--', 'get'] and any('jsonpath' in a for a in args):
@@ -157,6 +163,11 @@ if args[2] == 'ssh' and 'tar -C /opt' in args[-1]:
 if args[2] == 'ssh' and 'config view --minify' in args[-1]:
     print('kubernetes https://control-plane.minikube.internal:8443'); sys.exit(0)
 if args[2] == 'ssh':
+    if 'APT::Update::Error-Mode' in args[-1] and os.environ.get('FAIL_VIM') == '1':
+        print('Could not resolve deb.debian.org', file=sys.stderr)
+        sys.exit(1)
+    if 'getent ahosts' in args[-1] and os.environ.get('FAIL_DNS') == '1':
+        sys.exit(2)
     if os.environ.get('FAIL_SETUP') == '1' or args[-1].startswith('cat ') or 'fixture-marker;' in args[-1]:
         sys.exit(1)
     sys.exit(0)
@@ -168,6 +179,9 @@ sys.exit(0)
         kubectl = bindir / 'kubectl'
         kubectl.write_text('#!/bin/bash\nexec minikube -p cks-lab kubectl -- "$@"\n')
         kubectl.chmod(0o755)
+        docker = bindir / 'docker'
+        docker.write_text('#!/bin/bash\nexit 0\n')
+        docker.chmod(0o755)
         self.env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ['PATH'], TEST_LOG=str(self.log), PROFILES='{"valid":[],"invalid":[]}')
 
     def run_lab(self, *args):
@@ -326,6 +340,46 @@ sys.exit(0)
         self.assertFalse((self.state / 'setup-complete').exists())
         self.assertTrue((self.state / 'cluster-uid').exists())
         self.assertNotIn('config use-context', self.log.read_text())
+
+    def test_vim_failure_does_not_prevent_startup(self):
+        self.env['FAIL_VIM'] = '1'
+        result = self.run_lab('start')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Vim setup failed on cks-lab', result.stderr)
+        self.assertEqual(self.log.read_text().count('--raw=/readyz'), 2)
+        self.assertTrue((self.state / 'deadline').exists())
+
+    def test_start_requires_endpoint_and_ready_api(self):
+        for settings, message in (
+            ({'LAB_ENDPOINT': ''}, 'Lab kubeconfig context is unavailable'),
+            ({'FAIL_READYZ': '1'}, 'Lab API readiness check failed'),
+        ):
+            with self.subTest(settings=settings):
+                self.env.update(settings)
+                try:
+                    result = self.run_lab('start')
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertFalse((self.state / 'deadline').exists())
+                finally:
+                    for name in settings:
+                        self.env.pop(name)
+
+    def test_doctor_reports_dns_failure_without_changing_attempt(self):
+        jump = self.previous_attempt()
+        self.env.update(FAIL_DNS='1', CURRENT_CONTEXT='other-cluster')
+        result = self.run_lab('doctor')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Current kubectl context: other-cluster', result.stdout)
+        self.assertIn('FAILED: Node DNS on cks-lab', result.stderr)
+        calls = self.log.read_text()
+        self.assertIn('--raw=/readyz?verbose', calls)
+        self.assertNotIn('config use-context', calls)
+        self.assertNotIn(' update-context', calls)
+        self.assertNotIn(' start', calls)
+        self.assertNotIn(' delete', calls)
+        self.assertEqual((jump / 'answer').read_text(), 'keep')
+        self.assertEqual((self.state / 'deadline').read_text(), '1')
 
     def test_saved_answers_are_archived_automatically(self):
         jump = self.state / 'jumpbox'; jump.mkdir(); (jump / 'answer').write_text('keep')

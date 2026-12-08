@@ -102,6 +102,15 @@ def prepare(include_node=False):
             encoded.unlink()
         except (OSError, tarfile.TarError, subprocess.TimeoutExpired, EOFError) as e:
             raise ValueError(f'Could not verify node backup; existing lab was retained. Diagnostics: {directory}') from e
+    if (STATE / 'ops' / 'state.json').is_file():
+        try:
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'secon_version' / 'ops_lab.py'), 'archive', str(directory)],
+                text=True, capture_output=True, timeout=100)
+            if result.returncode:
+                (directory / 'ops-archive-error.txt').write_text(result.stderr)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            (directory / 'ops-archive-error.txt').write_text(str(error))
     (directory / 'archive-complete.json').write_text(json.dumps({'format': 1, 'node_snapshot': include_node}) + '\n')
     return str(directory)
 
@@ -115,6 +124,13 @@ def finish(name):
     if JUMPBOX.exists() or JUMPBOX.is_symlink():
         if JUMPBOX.is_symlink() or not (directory / 'jumpbox').is_dir() or inventory(JUMPBOX) != inventory(directory / 'jumpbox'):
             raise ValueError('Answers changed after backup; original files were retained.')
+    if (STATE / 'ops' / 'state.json').is_file():
+        try:
+            subprocess.run([sys.executable, str(ROOT / 'secon_version' / 'ops_lab.py'), 'cleanup'],
+                           check=True, timeout=160)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError(f'Could not remove the previous auxiliary lab: {error}') from error
+    if JUMPBOX.exists():
         shutil.rmtree(JUMPBOX)
 
 

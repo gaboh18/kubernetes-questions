@@ -5,8 +5,10 @@ LAB_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROFILE=cks-lab
 STATE_DIR="$LAB_DIR/.cks-state"
 JUMPBOX_DIR="$STATE_DIR/jumpbox"
-# Vim is the preferred editor for lab commands, including kubectl edit.
-export EDITOR=vim VISUAL=vim KUBE_EDITOR=vim
+# Prefer Vim for lab commands when it is available on the host.
+if command -v vim >/dev/null 2>&1; then
+    export EDITOR=vim VISUAL=vim KUBE_EDITOR=vim
+fi
 die() { echo "Error: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "Install $1 before using the simulator."; }
 k() {

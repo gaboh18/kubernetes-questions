@@ -93,7 +93,7 @@ Update `/opt/cks-lab/audit/audit-policy.yaml` so it records metadata for every A
 
 Configure `/opt/cks-lab/exam/kube-apiserver.yaml` to use that policy and write audit logs to `/var/log/k8s/audit.log`. Retain at most 2 backup files for up to 7 days, with a maximum size of 10 MiB per file.
 
-Make the policy and log locations available to the API server container, with read-only access to the policy. Preserve unrelated settings and leave the running API server untouched.
+Mount the policy read-only in the API server container. Mount the host directory `/var/log/k8s` at the same path in the container with write access so the API server can create and rotate its audit logs. Preserve unrelated settings and leave the running API server untouched.
 
 ---
 
