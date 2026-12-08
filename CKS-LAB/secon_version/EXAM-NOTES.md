@@ -55,7 +55,7 @@ The timed section has 16 locally graded tasks worth 100 points.
 | 8 | Ingress and supplied TLS Secret (2), live HTTP redirect (2), and trusted HTTPS response (2) | A preinstalled Traefik controller and in-cluster client verify routing without host DNS or published ports. |
 | 9 | Explicit projection, requested lifetime/audience, both automount settings, read-only mount and Ready Pod | Requested lifetime may differ from actual issued lifetime. The audience is an exercise value, not a statement about API server accepted audiences. |
 | 10 | Target packages and holds, kubeadm configuration upgrade, original node Ready, and recovered persistent workload | Staged Debian packages and a recovered local claim. |
-| 11 | Both SPDX package reports, exact finding, removal of the correct container and healthy survivor | Setup provides both real package inventories through the local Trivy runner. Package presence alone is not a vulnerability claim. |
+| 11 | Both SPDX package reports, exact finding, removal of the correct container and healthy survivor | Setup uses native Trivy to record both package inventories. The grader accepts native SPDX JSON and tag/value reports. Package presence alone is not a vulnerability claim. |
 | 12 | Restricted namespace label, compliant security settings and healthy Pods | Diagnose admission failures without weakening namespace enforcement. |
 | 13 | Real socket permissions and access checks for both users; no guest process retaining the Docker group | The isolated daemon has no Mac Docker socket mount. |
 | 14 | Policy scope, cross-node authentication map entry, denied peer and local-host response | Setup proves a SPIRE handshake before removing the setup policy. |

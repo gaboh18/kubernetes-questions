@@ -184,7 +184,7 @@ def setup():
     images = list(q3_image.SBOM_IMAGES)
     package_inventory = {}
     for image in images:
-        packages = package_names(q3_image.sbom(image))
+        packages = package_names(q3_image.native_docker_image(image, '--format', 'spdx-json'))
         package_inventory[image] = sorted(packages)
         if not packages or (('libcrypto3' in packages) != image.startswith('alpine:')):
             raise core.EvidenceError(f'Q11 fixture {image} has unexpected SBOM packages')
@@ -373,8 +373,12 @@ def check_supply(expected):
         packages = package_names((FILES / f'{name}.spdx').read_text())
         if not packages or ('libcrypto3' in packages) != (name == target):
             return False
-        if expected_packages is not None and packages != set(expected_packages[image]):
-            return False
+        if expected_packages is not None:
+            # Trivy lists the scanned artifact itself as an SPDX package. The
+            # old archive runner used a file path where native Trivy uses a tag.
+            artifact_names = {image, '/tmp/cks-q3-image.tar'}
+            if packages - artifact_names != set(expected_packages[image]) - artifact_names:
+                return False
     d = running_deployment('inventory', 'exam-supply')
     if not d:
         return False

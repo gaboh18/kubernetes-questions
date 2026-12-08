@@ -135,12 +135,17 @@ class ExamGradingTests(unittest.TestCase):
         self.assertEqual(exam.package_names(json.dumps(doc)), {'libcrypto3'})
 
     def test_supply_requires_correct_analysis_both_reports_and_survivor(self):
-        expected = {'removed': 'cobalt', 'candidates': {'amber': 'busybox:1.37', 'cobalt': 'alpine:3.19.1'}}
+        expected = {
+            'removed': 'cobalt',
+            'candidates': {'amber': 'busybox:1.37', 'cobalt': 'alpine:3.19.1'},
+            'sbom_packages': {'busybox:1.37': ['busybox', '/tmp/cks-q3-image.tar'],
+                              'alpine:3.19.1': ['libcrypto3', '/tmp/cks-q3-image.tar']},
+        }
         with tempfile.TemporaryDirectory() as tmp, patch.object(exam, 'FILES', Path(tmp)):
             f = Path(tmp)
             (f / 'findings.json').write_text(json.dumps({'container': 'cobalt', 'image': 'alpine:3.19.1', 'package': 'libcrypto3'}))
             for name, package in [('amber', 'busybox'), ('cobalt', 'libcrypto3')]:
-                (f / f'{name}.spdx').write_text(json.dumps({'spdxVersion': 'SPDX-2.3', 'SPDXID': 'SPDXRef-DOCUMENT', 'dataLicense': 'CC0-1.0', 'documentNamespace': 'https://example.test/' + name, 'packages': [{'name': package}]}))
+                (f / f'{name}.spdx').write_text(json.dumps({'spdxVersion': 'SPDX-2.3', 'SPDXID': 'SPDXRef-DOCUMENT', 'dataLicense': 'CC0-1.0', 'documentNamespace': 'https://example.test/' + name, 'packages': [{'name': package}, {'name': expected['candidates'][name]}]}))
             d = {'spec': {'template': {'spec': {'containers': [{'name': 'amber', 'image': 'busybox:1.37'}]}}}}
             with patch.object(exam, 'running_deployment', return_value=d): self.assertTrue(exam.check_supply(expected))
             with patch.object(exam, 'running_deployment', return_value=None): self.assertFalse(exam.check_supply(expected))
@@ -265,7 +270,7 @@ class ExamGradingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             state, files = Path(tmp), Path(tmp) / 'exam'
             objects, commands = [], []
-            with patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', files), patch.object(exam, 'check_owner'), patch.object(exam.q4_falco, 'prepare'), patch.object(exam.q8_ingress, 'prepare'), patch.object(exam.ops_lab, 'prepare'), patch.object(exam.q16_rbac, 'prepare'), patch.object(exam.q3_image, 'prepare', return_value={}), patch.object(exam.q3_image, 'sbom', side_effect=lambda image: 'alpine' if image.startswith('alpine:') else 'debian'), patch.object(exam, 'package_names', side_effect=lambda text: {'libcrypto3'} if text == 'alpine' else {'base-files'}), patch.object(exam, 'prepare_immutability', return_value={}), patch.object(exam, 'prepare_component_fixtures', return_value={'components': True}), patch.object(exam, 'verify_starting_workloads', return_value={'workloads': True}), patch.object(exam, 'apply', side_effect=objects.append), patch.object(exam.core, 'command', side_effect=lambda args, *a, **kw: commands.append(args) or ''), patch.object(exam, 'network_probe', return_value=True) as probe:
+            with patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', files), patch.object(exam, 'check_owner'), patch.object(exam.q4_falco, 'prepare'), patch.object(exam.q8_ingress, 'prepare'), patch.object(exam.ops_lab, 'prepare'), patch.object(exam.q16_rbac, 'prepare'), patch.object(exam.q3_image, 'prepare', return_value={}), patch.object(exam.q3_image, 'native_docker_image', side_effect=lambda image, *flags: 'alpine' if image.startswith('alpine:') else 'debian'), patch.object(exam, 'package_names', side_effect=lambda text: {'libcrypto3'} if text == 'alpine' else {'base-files'}), patch.object(exam, 'prepare_immutability', return_value={}), patch.object(exam, 'prepare_component_fixtures', return_value={'components': True}), patch.object(exam, 'verify_starting_workloads', return_value={'workloads': True}), patch.object(exam, 'apply', side_effect=objects.append), patch.object(exam.core, 'command', side_effect=lambda args, *a, **kw: commands.append(args) or ''), patch.object(exam, 'network_probe', return_value=True) as probe:
                 exam.setup()
             deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
             tls = deployments['certificate-reader']['spec']['template']['spec']

@@ -109,7 +109,7 @@ export EDITOR=vim VISUAL=vim KUBE_EDITOR=vim
 
 Q8 starts with Traefik, a ready web Service, and a certificate/key signed by a local CA. `score --task 8` probes redirect and trusted HTTPS from within the cluster.
 
-Q3 uses real local Docker builds and Trivy HIGH/CRITICAL scans. Setup prepares both base images and the vulnerability database before the timer. Run `trivy image` directly against each Q3 Docker tag using the preloaded database. Q11 uses a separate containerized Trivy runner for SPDX reports. See the [Q3 walkthrough](EXAM-SOLUTIONS.md#task-03--build-and-scan-a-hardened-image).
+Q3 uses real local Docker builds and Trivy HIGH/CRITICAL scans. Setup prepares both base images and the vulnerability database before the timer. Run `trivy image` directly against each Q3 Docker tag using the preloaded database. Q11 also uses native `trivy image` to generate SPDX reports from the two prepared Docker images. See the [Q3 walkthrough](EXAM-SOLUTIONS.md#task-03--build-and-scan-a-hardened-image).
 
 New attempts prepare the pinned Falco and NGINX images and check the modern eBPF engine and container identity before the timer starts. Q4's `./k8s-sim.sh falco-capture` observes harmless process executions for 20 seconds in two disposable NGINX containers. It supplies the target Docker ID to the rule and writes the incident lines to standard output. Existing attempts retain the previous Q4 scoring and input files.
 

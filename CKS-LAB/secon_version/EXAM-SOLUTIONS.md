@@ -41,7 +41,7 @@ Tasks 1 and 6 edit **copies only**. Never copy these files into `/etc/kubernetes
 | 08 | [HTTPS Ingress](#task-08--expose-an-application-over-https) | Mac |
 | 09 | [Projected token](#task-09--control-serviceaccount-token-mounts) | Mac |
 | 10 | [Worker upgrade](#task-10--upgrade-a-worker-node) | Local kubeadm cluster |
-| 11 | [SBOM investigation](#task-11--identify-an-image-through-its-sbom) | Mac; local Trivy runner |
+| 11 | [SBOM investigation](#task-11--identify-an-image-through-its-sbom) | Mac; native Trivy |
 | 12 | [Restricted Deployment](#task-12--repair-a-pod-security-violation) | Mac |
 | 13 | [Docker access](#task-13--remove-unauthorized-docker-access) | Isolated local Docker host |
 | 14 | [Cilium authentication](#task-14--require-cilium-mutual-authentication) | Local Cilium/SPIRE cluster |
@@ -497,8 +497,9 @@ From `secon_version` on your Mac, list the inventory container names and images:
 ```bash
 q=../.cks-state/jumpbox/exam
 k -n exam-supply get deploy inventory -o custom-columns='CONTAINER:.spec.template.spec.containers[*].name,IMAGE:.spec.template.spec.containers[*].image'
-./k8s-sim.sh image-sbom AMBER_IMAGE > "$q/amber.spdx"
-./k8s-sim.sh image-sbom COBALT_IMAGE > "$q/cobalt.spdx"
+export DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
+trivy image --image-src docker --format spdx-json AMBER_IMAGE > "$q/amber.spdx"
+trivy image --image-src docker --format spdx-json COBALT_IMAGE > "$q/cobalt.spdx"
 grep -l '"name": "libcrypto3"' "$q/amber.spdx" "$q/cobalt.spdx"
 ```
 

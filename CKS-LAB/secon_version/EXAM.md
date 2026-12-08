@@ -161,7 +161,7 @@ Deployment `inventory` has two containers, `amber` and `cobalt`. One of their im
 2. Save a JSON object in `findings.json` with exactly three fields, `container`, `image`, and `package`, identifying the affected container, its image reference, and the package.
 3. Remove the affected container from the Deployment. Keep the other container and its existing image. Leave one available replica.
 
-Save all three files under `../.cks-state/jumpbox/exam/` on your Mac. The supplied SBOM tool is `./k8s-sim.sh image-sbom IMAGE`.
+Save all three files under `../.cks-state/jumpbox/exam/` on your Mac. Use `trivy image` directly against the local Docker images.
 
 ---
 

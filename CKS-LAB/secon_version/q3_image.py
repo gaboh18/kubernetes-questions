@@ -70,15 +70,19 @@ def native_trivy(*flags, env=None):
     return result.stdout
 
 
-def native_scan(image):
+def native_docker_image(image, *flags):
     env = os.environ.copy()
     if not env.get('DOCKER_HOST'):
         endpoint = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'],
                           capture_output=True, text=True)
         if endpoint.returncode == 0 and endpoint.stdout.strip():
             env['DOCKER_HOST'] = endpoint.stdout.strip()
-    return native_trivy('--image-src', 'docker', '--skip-db-update', '--scanners', 'vuln',
-                        '--severity', 'HIGH,CRITICAL', image, env=env)
+    return native_trivy('--image-src', 'docker', *flags, image, env=env)
+
+
+def native_scan(image):
+    return native_docker_image(image, '--skip-db-update', '--scanners', 'vuln',
+                               '--severity', 'HIGH,CRITICAL')
 
 
 def report_text(report):
