@@ -46,6 +46,10 @@ Tasks 1 and 6 edit **copies only**. Never copy these files into `/etc/kubernetes
 | 13 | [Cilium authentication](#task-13--require-cilium-mutual-authentication) | Local Cilium/SPIRE cluster |
 | 14 | [Istio workload mTLS](#task-14--require-istio-mtls-for-one-workload) | Local Istio cluster |
 | 15 | [Least-privilege RBAC](#task-15--grant-least-privilege-configmap-access) | Mac |
+| 16 | [Kernel security profiles](#task-16--apply-kernel-security-profiles) | SSH node |
+| 17 | [CIS remediation](#task-17--remediate-kube-bench-cis-findings) | SSH node |
+| 18 | [Live image admission](#task-18--configure-live-image-admission) | SSH node |
+| 19 | [SHA-512 artifact verification](#task-19--verify-sha-512-artifact-integrity) | SSH node |
 
 ---
 
@@ -137,11 +141,12 @@ k create secret tls site-tls -n exam-tls \
   --dry-run=client -o yaml | k apply -f -
 ```
 
-The command reads the original certificate and matching key. Kubernetes can now mount them in the waiting Pod.
+The command reads the supplied certificate and matching key. Restart the Deployment so a new Pod mounts the Secret immediately. The original Pod may still be waiting for kubelet to retry its earlier failed mount.
 
 ### 3. Verify recovery
 
 ```bash
+k rollout restart deployment/certificate-reader -n exam-tls
 k rollout status deployment/certificate-reader -n exam-tls --timeout=180s
 k get secret site-tls -n exam-tls
 k get deployment certificate-reader -n exam-tls
@@ -459,26 +464,38 @@ The last command should return successfully with no output. Check the two YAML o
 
 ## Task 10 | Identify an image through its SBOM
 
-From `secon_version` on your Mac, list the inventory container names and images:
+From `secon_version` on your Mac, describe the Deployment:
 
 ```bash
-q=../.cks-state/jumpbox/exam
-k -n exam-supply get deploy inventory -o custom-columns='CONTAINER:.spec.template.spec.containers[*].name,IMAGE:.spec.template.spec.containers[*].image'
-export DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
-trivy image --image-src docker --format spdx-json AMBER_IMAGE > "$q/amber.spdx"
-trivy image --image-src docker --format spdx-json COBALT_IMAGE > "$q/cobalt.spdx"
-grep -l '"name": "libcrypto3"' "$q/amber.spdx" "$q/cobalt.spdx"
+./k8s-sim.sh kubectl -n exam-supply describe deployment inventory
 ```
 
-Substitute the real image references before running the SBOM commands. Use the report name and its image to write the finding, then edit the Deployment:
+Under **Containers**, read the **Image** line for `amber` and `cobalt`. Replace `AMBER_IMAGE` and `COBALT_IMAGE` below with those exact image references. The commands use the full Docker Desktop socket and report paths on this Mac. If you use a different checkout or user account, substitute its paths.
 
 ```bash
-printf '%s\n' '{"container":"MATCHING_CONTAINER","image":"MATCHING_IMAGE","package":"libcrypto3"}' > "$q/findings.json"
-k -n exam-supply edit deploy inventory
-k -n exam-supply rollout status deploy/inventory
+trivy image --docker-host unix:///Users/gabo/.docker/run/docker.sock --image-src docker --format spdx-json AMBER_IMAGE \
+  > /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/amber.spdx
+trivy image --docker-host unix:///Users/gabo/.docker/run/docker.sock --image-src docker --format spdx-json COBALT_IMAGE \
+  > /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/cobalt.spdx
+grep -l '"name": "libcrypto3"' \
+  /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/amber.spdx \
+  /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/cobalt.spdx
 ```
 
-Replace both finding placeholders. In the Deployment, remove the entire container entry identified by the report. The remaining container should keep its original image and the Deployment should recover to one Ready replica.
+The report name tells you which container to remove. Replace both placeholders in the finding, then edit the Deployment:
+
+```bash
+printf '%s\n' '{"container":"MATCHING_CONTAINER","image":"MATCHING_IMAGE","package":"libcrypto3"}' \
+  > /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/findings.json
+./k8s-sim.sh kubectl -n exam-supply edit deployment inventory
+```
+
+Remove the entire entry for the matching container under `spec.template.spec.containers`. Leave the other container and its image in place. Save, wait for the Deployment to recover, then grade Q10.
+
+```bash
+./k8s-sim.sh kubectl -n exam-supply rollout status deployment/inventory
+./k8s-sim.sh score --task 10
+```
 
 ---
 
@@ -602,6 +619,102 @@ The grader checks actual Kubernetes authorization decisions for both the permitt
 
 ---
 
+## Task 16 | Apply kernel security profiles
+
+From your Mac, enter `cks-lab` with `./k8s-sim.sh ssh`. Run:
+
+```bash
+sudo install -m 0644 /opt/cks-lab/kernel/cks-deny-uname.json /var/lib/kubelet/seccomp/
+kubectl -n exam-kernel patch deployment syscall-probe -p '{"spec":{"template":{"spec":{"securityContext":{"seccompProfile":{"type":"Localhost","localhostProfile":"cks-deny-uname.json"}}}}}}'
+kubectl -n exam-kernel rollout status deployment/syscall-probe
+pod=$(kubectl -n exam-kernel get pods -l app=syscall-probe \
+  --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}')
+kubectl -n exam-kernel logs "$pod"
+kubectl -n exam-kernel patch deployment file-writer -p '{"spec":{"template":{"spec":{"securityContext":{"appArmorProfile":{"type":"Localhost","localhostProfile":"cks-deny-write"}}}}}}'
+```
+
+Look for `blocked` in the probe log. Leave `file-writer` at zero replicas on the local kernel.
+
+---
+
+## Task 17 | Remediate kube-bench CIS findings
+
+From your Mac, enter `cks-lab` with `./k8s-sim.sh ssh`. Run:
+
+```bash
+sudo -i
+cd /opt/cks-lab/cis
+kube-bench run --benchmark cis-1.10 --targets master --check 1.1.1,1.1.2 > before.txt
+cat before.txt
+chown root:root kube-apiserver.yaml
+chmod 600 kube-apiserver.yaml
+kube-bench run --benchmark cis-1.10 --targets master --check 1.1.1,1.1.2 > after.txt
+cat after.txt
+```
+
+Look for two FAIL results before the change and two PASS results afterwards. The bundled config points the original CIS checks at the copied manifest.
+
+---
+
+## Task 18 | Configure live image admission
+
+Enter `cks-lab` with `./k8s-sim.sh ssh`. Apply the policy and namespace-scoped binding:
+
+```bash
+kubectl apply -f - <<'YAML'
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: exam-image-tags
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: ["apps"]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["deployments"]
+  validations:
+  - expression: >-
+      object.spec.template.spec.containers.all(c,
+        c.image.matches(':[^/:]+$') && !c.image.endsWith(':latest'))
+    message: Use an explicit image version tag or digest
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: exam-image-tags-binding
+spec:
+  policyName: exam-image-tags
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: exam-admission
+YAML
+```
+
+From your Mac, run `./k8s-sim.sh score --task 18`. The rubric sends live create and update requests with server-side dry run.
+
+---
+
+## Task 19 | Verify SHA-512 artifact integrity
+
+Enter `cks-lab` with `./k8s-sim.sh ssh`. Run:
+
+```bash
+sudo -i
+cd /opt/cks-lab/artifacts
+sha512sum --check SHA512SUMS > verification.txt
+cat verification.txt
+mkdir -p quarantine
+mv -- "$(sed -n 's/: FAILED$//p' verification.txt)" quarantine/
+```
+
+One mismatch is expected. Save the original verification results before moving the failed artifact. From your Mac, run `./k8s-sim.sh score --task 19`.
+
+---
+
 ## Review your attempt
 
 Back on your **Mac in `secon_version`**:
@@ -612,6 +725,6 @@ Back on your **Mac in `secon_version`**:
 ./k8s-sim.sh time
 ```
 
-The current revision grades all **93 points** locally. Older attempts use their original scoring rules. Tasks 1 and 6 receive `PASS CONFIG` or `FAIL CONFIG`, followed by individual requirements. They earn their task weight only when every check passes. `MANUAL` means the remaining task requires external evidence that this simulator cannot verify automatically. `ERROR` means evidence could not be read, not that the task was necessarily solved incorrectly. See [EXAM-NOTES.md](EXAM-NOTES.md) for the full breakdown.
+The current revision grades all **107 points** locally. Older attempts use their original scoring rules. Tasks 1 and 6 receive `PASS CONFIG` or `FAIL CONFIG`, followed by individual requirements. They earn their task weight only when every check passes. `MANUAL` means the remaining task requires external evidence that this simulator cannot verify automatically. `ERROR` means evidence could not be read, not that the task was necessarily solved incorrectly. See [EXAM-NOTES.md](EXAM-NOTES.md) for the full breakdown.
 
 Use this guide to review individual tasks without restarting. Run `./k8s-sim.sh start` only when you want to archive the current attempt and create a fresh exam.

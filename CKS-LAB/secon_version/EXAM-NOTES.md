@@ -42,7 +42,7 @@ Revision 10 provisions all 16 tasks before the timer, including Istio sidecars a
 
 ## What can be graded locally
 
-Revision 11 removes the worker upgrade and renumbers the remaining tasks. The timed section has 15 locally graded tasks worth 93 points. The report also shows a percentage. Older attempts retain their original rubric.
+Revision 11 removes the worker upgrade and renumbers the remaining tasks. Revision 12 adds kernel profile and CIS remediation tasks. Revision 13 adds live image admission and SHA-512 artifact verification. The timed section has 19 locally graded tasks worth 107 points. The report also shows a percentage. Older attempts retain their original rubric.
 
 | Tasks | Local evidence | Additional verification |
 | --- | --- | --- |
@@ -60,6 +60,10 @@ Revision 11 removes the worker upgrade and renumbers the remaining tasks. The ti
 | 13 | Policy scope, cross-node authentication map entry, denied peer and local-host response | Setup proves a SPIRE handshake before removing the setup policy. |
 | 14 | Scoped STRICT Istio policy, sidecar access, plaintext rejection and sibling access | Uses actual Envoy sidecars in the auxiliary cluster. |
 | 15 | Exact Role and RoleBinding, plus live allow and deny decisions | Kubernetes SubjectAccessReview evaluates the ServiceAccount identity. |
+| 16 | Installed seccomp profile, live syscall denial, and AppArmor profile selection | AppArmor selection is a template check on Docker Desktop. |
+| 17 | Before and after reports plus two passing live kube-bench checks | Original CIS controls inspect a staged copy on the node. |
+| 18 | Namespaced image policy, live rejected and admitted requests | Server-side dry runs exercise the admission controller without creating probe workloads. |
+| 19 | SHA-512 report, preserved valid artifact, and quarantined altered artifact | Artifact and manifest hashes are captured during setup. |
 
 ## Checking saved answers
 

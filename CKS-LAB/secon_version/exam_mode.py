@@ -13,6 +13,8 @@ from tempfile import NamedTemporaryFile
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import score as core
 from config_grading import ConfigGrader, ConfigurationError, CONFIG_TASKS
+import admission_artifacts
+import hardening_lab
 import q3_image
 import q4_falco
 import q8_ingress
@@ -37,6 +39,10 @@ TITLES = [
     'SBOM package investigation', 'Repair a Restricted workload', 'Docker daemon access',
     'Cilium mutual authentication', 'Fail-closed image admission', 'API authentication and authorization',
 ]
+HARDENING = (
+    ('Apply kernel security profiles', 4, hardening_lab.grade_kernel),
+    ('Remediate kube-bench CIS findings', 3, hardening_lab.grade_cis),
+)
 
 
 def apply(obj):
@@ -213,13 +219,16 @@ def setup():
     q8_ingress.prepare(FILES / 'q8')
     q16_rbac.prepare()
     ops_lab.prepare(istio=True)
+    hardening_lab.prepare()
     example = Path(__file__).with_name('examples') / 'cilium-mutual-auth.yaml'
     (FILES / 'q14-policy.yaml').write_text(example.read_text().replace('mode: required', 'mode: disabled', 1))
     (FILES / 'falco_rules.local.yaml').write_text(q4_falco.NGINX_STARTER)
     expected = {'candidates': candidates, 'sbom_packages': package_inventory,
                 'removed': next(n for n, image in candidates.items() if image.startswith('alpine:'))}
     workload_checks = verify_starting_workloads()
-    expected['scenario_revision'] = 11
+    admission_artifacts.prepare_admission()
+    expected['artifacts'] = admission_artifacts.prepare_artifacts()
+    expected['scenario_revision'] = 13
     expected['q5'] = immutability
     expected['q3'] = {'attempt': image_attempt, 'layers': image_layers}
     expected['starting_faults'] = {**component_checks, **workload_checks}
@@ -429,7 +438,7 @@ def score_exam(task=None):
     check_owner()
     if not (STATE / 'setup-complete').exists():
         raise core.EvidenceError('setup incomplete')
-    expected = json.loads((STATE / 'exam-expected.json').read_text()) if task in (None, 3, 4, 5, 8, 10, 11, 12, 13, 14, 15, 16) else {}
+    expected = json.loads((STATE / 'exam-expected.json').read_text()) if task not in (1, 2, 6, 7, 9) else {}
     checks = {
         2: check_tls,
         3: lambda: check_hardened('build-app', 'exam-build', 65535) and check_build((FILES / 'Dockerfile').read_text(), core.get('deployment', 'build-app', 'exam-build')['spec']['template']['spec']),
@@ -442,7 +451,15 @@ def score_exam(task=None):
     config_grader = ConfigGrader(lambda path: core.command(core.PREFIX + ['ssh', '--', 'sudo cat ' + shlex.quote(path)]))
     revision = expected.get('scenario_revision', 0)
     current_q4 = revision >= 3
-    task_ids = [q for q in range(1, len(WEIGHTS) + 1) if revision < 11 or q != 10]
+    tasks = list(zip(TITLES, WEIGHTS))
+    added_tasks = list(HARDENING) if revision >= 12 else []
+    if revision >= 13:
+        added_tasks.extend((
+            ('Configure live image admission', 4, admission_artifacts.grade_admission),
+            ('Verify SHA-512 artifact integrity', 3, lambda: admission_artifacts.grade_artifacts(expected['artifacts'])),
+        ))
+    tasks.extend((title, weight) for title, weight, _ in added_tasks)
+    task_ids = [q for q in range(1, len(tasks) + 1) if revision < 11 or q != 10]
     if task is not None and not 1 <= task <= len(task_ids):
         raise ValueError(f'This attempt has tasks 1 through {len(task_ids)}.')
     if revision >= 6:
@@ -453,7 +470,7 @@ def score_exam(task=None):
     for number, q in enumerate(task_ids, 1):
         if task is not None and number != task:
             continue
-        title, weight = TITLES[q - 1], WEIGHTS[q - 1]
+        title, weight = tasks[q - 1]
         available = weight if q in LIVE or q in CONFIG_TASKS else 0
         if q == 4:
             available = weight if current_q4 else 3
@@ -574,6 +591,19 @@ def score_exam(task=None):
                 status = 'ERROR (no credit)'
                 details.append(('ERROR', str(error)))
                 errors += 1
+        if q > len(WEIGHTS):
+            available = weight
+            _, _, grader = added_tasks[q - len(WEIGHTS) - 1]
+            try:
+                for points, passed, label in grader():
+                    details.append(('PASS' if passed else 'FAIL', label))
+                    if passed:
+                        task_earned += points
+                status = 'PASS' if task_earned == weight else 'PARTIAL' if task_earned else 'FAIL'
+            except (core.EvidenceError, OSError, ValueError, KeyError, TypeError) as error:
+                status = 'ERROR (no credit)'
+                details.append(('ERROR', str(error)))
+                errors += 1
         if q in checks:
             try:
                 passed = checks[q]()
@@ -590,14 +620,14 @@ def score_exam(task=None):
     if task is None:
         ceiling = 100 if revision >= 9 else 82 if revision >= 8 else 76 if current_q4 else 72
         if revision >= 11:
-            ceiling = sum(WEIGHTS[q - 1] for q in task_ids)
+            ceiling = sum(tasks[q - 1][1] for q in task_ids)
             print(f'Timed section: {earned}/{ceiling} available points ({earned / ceiling:.1%}).')
         elif revision >= 7:
             print(f'Timed section: {earned}/{ceiling} available points.')
         else:
             print(f'Mock evidence points: {earned}/100; automatic ceiling {ceiling}/100.')
     else:
-        print(f'Task {task:02} practice points: {earned}/{WEIGHTS[task_ids[task - 1] - 1]}.')
+        print(f'Task {task:02} practice points: {earned}/{tasks[task_ids[task - 1] - 1][1]}.')
     print('CONFIG checks validate saved copies; they do not verify live component behavior.')
     if task is None and revision < 9:
         if revision >= 7:
@@ -666,7 +696,7 @@ def main():
             return score_exam()
         if len(sys.argv) == 4 and sys.argv[1:3] == ['score', '--task']:
             task = int(sys.argv[3])
-            if 1 <= task <= len(WEIGHTS):
+            if task >= 1:
                 return score_exam(task)
         raise ValueError('Use score [--task NUMBER], or setup, via k8s-sim.sh')
     except (core.EvidenceError, q4_falco.FalcoError, OSError, ValueError, KeyError) as e:

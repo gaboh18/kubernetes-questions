@@ -1,8 +1,8 @@
 # Second CKS mock exam
 
-The timed section has 15 locally graded tasks worth 93 points.
+The timed section has 19 locally graded tasks worth 107 points.
 
-- [EXAM.md](EXAM.md): 15 exam-style questions with host information, context and task requirements.
+- [EXAM.md](EXAM.md): 19 exam-style questions with host information, context and task requirements.
 - [EXAM-NOTES.md](EXAM-NOTES.md): lab prerequisites, file locations, scoring limits and verification notes.
 - [EXAM-SOLUTIONS.md](EXAM-SOLUTIONS.md): one step-by-step solution per task, with commands, Vim edits and expected results.
 - [EXAM-SOURCES.md](EXAM-SOURCES.md): sources and corrections.
@@ -38,7 +38,7 @@ Read [EXAM.md](EXAM.md) during your attempt and open [EXAM-SOLUTIONS.md](EXAM-SO
 
 ## Work on the tasks
 
-The 15 tasks use the local timer. Q13 and Q14 share an auxiliary kind cluster with Cilium/SPIRE and Istio sidecars. Q12 uses an isolated Docker-in-Docker daemon. Setup requires Docker Desktop, Helm, and registry access. Practice worker upgrades separately in KillerCoda.
+The 19 tasks use the local timer. Q13 and Q14 share an auxiliary kind cluster with Cilium/SPIRE and Istio sidecars. Q12 uses an isolated Docker-in-Docker daemon. Setup requires Docker Desktop, Helm, and registry access. Practice worker upgrades separately in KillerCoda.
 
 Use the simulator wrapper for Kubernetes commands so they target the lab regardless of your current context:
 
@@ -155,7 +155,7 @@ The mock shares the parent simulator's guarded runtime, `cks-lab` profile and `.
 
 Run the task and solution commands from `secon_version`. **For Mac commands such as `vim`, use `../.cks-state/jumpbox/exam/`; shared certificates are in `../.cks-state/jumpbox/`.** The launcher resolves file arguments passed to its kubectl wrapper from the parent `CKS-LAB` directory, so wrapper arguments such as `--cert=.cks-state/jumpbox/tls.crt` omit `../`. Commands in the solution guide use the appropriate path for each case. Node paths such as `/opt/cks-lab/exam` are inside the node and stay the same.
 
-The timed section has 15 locally graded tasks worth 93 points.
+The timed section has 19 locally graded tasks worth 107 points.
 
 Run the mock-specific offline tests from this folder:
 

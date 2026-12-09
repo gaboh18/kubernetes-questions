@@ -266,18 +266,23 @@ class ExamGradingTests(unittest.TestCase):
             self.assertIn('72/100', output.getvalue())
             self.assertEqual(output.getvalue().count('MANUAL'), 4)
 
+    def test_cis_report_reads_colored_and_plain_check_results(self):
+        report = '\x1b[32m[PASS] \x1b[0m1.1.1 Mode\n[FAIL] 1.1.2 Owner\n'
+        self.assertEqual(exam.hardening_lab.outcomes(report), {'1.1.1': 'PASS', '1.1.2': 'FAIL'})
+        self.assertEqual(exam.hardening_lab.outcomes('2 checks PASS'), {})
+
     def test_setup_has_intentionally_broken_workloads_and_working_network_baseline(self):
         with tempfile.TemporaryDirectory() as tmp:
             state, files = Path(tmp), Path(tmp) / 'exam'
             objects, commands = [], []
-            with patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', files), patch.object(exam, 'check_owner'), patch.object(exam.q4_falco, 'prepare'), patch.object(exam.q8_ingress, 'prepare'), patch.object(exam.ops_lab, 'prepare'), patch.object(exam.q16_rbac, 'prepare'), patch.object(exam.q3_image, 'prepare', return_value={}), patch.object(exam.q3_image, 'native_docker_image', side_effect=lambda image, *flags: 'alpine' if image.startswith('alpine:') else 'debian'), patch.object(exam, 'package_names', side_effect=lambda text: {'libcrypto3'} if text == 'alpine' else {'base-files'}), patch.object(exam, 'prepare_immutability', return_value={}), patch.object(exam, 'prepare_component_fixtures', return_value={'components': True}), patch.object(exam, 'verify_starting_workloads', return_value={'workloads': True}), patch.object(exam, 'apply', side_effect=objects.append), patch.object(exam.core, 'command', side_effect=lambda args, *a, **kw: commands.append(args) or ''), patch.object(exam, 'network_probe', return_value=True) as probe:
+            with patch.object(exam, 'STATE', state), patch.object(exam, 'FILES', files), patch.object(exam, 'check_owner'), patch.object(exam.q4_falco, 'prepare'), patch.object(exam.q8_ingress, 'prepare'), patch.object(exam.ops_lab, 'prepare'), patch.object(exam.hardening_lab, 'prepare'), patch.object(exam.admission_artifacts, 'prepare_admission'), patch.object(exam.admission_artifacts, 'prepare_artifacts', return_value={}), patch.object(exam.q16_rbac, 'prepare'), patch.object(exam.q3_image, 'prepare', return_value={}), patch.object(exam.q3_image, 'native_docker_image', side_effect=lambda image, *flags: 'alpine' if image.startswith('alpine:') else 'debian'), patch.object(exam, 'package_names', side_effect=lambda text: {'libcrypto3'} if text == 'alpine' else {'base-files'}), patch.object(exam, 'prepare_immutability', return_value={}), patch.object(exam, 'prepare_component_fixtures', return_value={'components': True}), patch.object(exam, 'verify_starting_workloads', return_value={'workloads': True}), patch.object(exam, 'apply', side_effect=objects.append), patch.object(exam.core, 'command', side_effect=lambda args, *a, **kw: commands.append(args) or ''), patch.object(exam, 'network_probe', return_value=True) as probe:
                 exam.setup()
             deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
             tls = deployments['certificate-reader']['spec']['template']['spec']
             self.assertEqual(tls['volumes'][0]['secret']['secretName'], 'site-tls')
             self.assertTrue(deployments['locked-app']['spec']['template']['spec']['containers'][0]['securityContext']['privileged'])
             self.assertTrue(all(exam.verify_workload_faults(objects, include_build=False, include_immutable=False).values()))
-            self.assertEqual(json.loads((state / 'exam-expected.json').read_text())['scenario_revision'], 11)
+            self.assertEqual(json.loads((state / 'exam-expected.json').read_text())['scenario_revision'], 13)
             self.assertEqual(probe.call_count, 3)
             self.assertEqual((files / 'falco_rules.local.yaml').read_text(), exam.q4_falco.NGINX_STARTER)
             self.assertEqual(len(json.loads((state / 'exam-expected.json').read_text())['candidates']), 2)

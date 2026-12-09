@@ -86,7 +86,18 @@ def native_scan(image):
 
 
 def report_text(report):
-    return re.sub(r'\x1b\[[0-9;]*m', '', report).strip()
+    plain = re.sub(r'\x1b\[[0-9;]*m', '', report).strip()
+    summary, legend, findings = plain.partition('\nLegend:')
+    if not legend or not summary.startswith('Report Summary'):
+        return plain
+    rows = [tuple(cell.strip() for cell in line.strip('│').split('│'))
+            for line in summary.splitlines() if line.startswith('│')]
+    if not rows:
+        return plain
+    # Compare vulnerability results independently of the optional Secrets column.
+    if rows[0][-1] == 'Secrets' and all(len(row) == len(rows[0]) for row in rows):
+        rows = [row[:-1] for row in rows]
+    return '\n'.join('│'.join(row) for row in rows) + legend + findings
 
 
 def sbom(image):

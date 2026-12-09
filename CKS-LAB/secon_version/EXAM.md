@@ -1,6 +1,6 @@
 # CKS practice exam
 
-**Timed section:** 120 minutes · **Local tasks:** 15 · **Total points:** 93
+**Timed section:** 120 minutes · **Local tasks:** 19 · **Total points:** 107
 
 These are original practice questions. The host information and task layout approximate the exam experience; question wording and weights are local training choices.
 
@@ -266,3 +266,63 @@ Preserve the existing workloads and Services.
 Grant ServiceAccount `storefront` permission to get only ConfigMap `storefront-config` in `exam-rbac`. Use a namespaced Role and RoleBinding.
 
 The account must have no list, watch, or write access to ConfigMaps. Other ConfigMaps, including `storefront-config` in `exam-rbac-other`, must remain inaccessible. Keep access to Secrets and Pods denied.
+
+---
+
+## Task 16 | Apply kernel security profiles
+
+**Points:** 4
+
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter `cks-lab`.
+>
+> **Scope** · Namespace `exam-kernel`. The two Deployment templates target the control-plane node.
+
+**Official documentation** · [Kubernetes seccomp tutorial](https://kubernetes.io/docs/tutorials/security/seccomp/) · [Kubernetes AppArmor tutorial](https://kubernetes.io/docs/tutorials/security/apparmor/)
+
+Install the supplied seccomp profile `/opt/cks-lab/kernel/cks-deny-uname.json` in the node's kubelet seccomp directory. Apply it to Deployment `syscall-probe` using the native security context. Keep the existing container and command. Leave one available replica whose logs report `blocked`.
+
+Configure Deployment `file-writer` to use the supplied AppArmor profile `cks-deny-write` via the native security context. Keep it scaled to zero. This lab grades the AppArmor template because the local Docker Desktop kernel does not expose AppArmor enforcement.
+
+---
+
+## Task 17 | Remediate kube-bench CIS findings
+
+**Points:** 3
+
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter `cks-lab`. Work as root in `/opt/cks-lab/cis`.
+
+**Official documentation** · [kube-bench commands and flags](https://github.com/aquasecurity/kube-bench/blob/main/docs/flags-and-commands.md) · [CIS Kubernetes Benchmark](https://www.cisecurity.org/benchmark/kubernetes)
+
+Run the installed `kube-bench` against the supplied CIS 1.10 configuration. Select the `master` target and controls `1.1.1` and `1.1.2`. Save the text output as `before.txt` in the working directory.
+
+Use the findings to fix the owner and permissions of the supplied `kube-apiserver.yaml` copy in that directory. Run the same checks again and save the output as `after.txt`. Both checks must pass. Leave the live API server manifest untouched.
+
+---
+
+## Task 18 | Configure live image admission
+
+**Points:** 4
+
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter `cks-lab`.
+>
+> **Scope** · Namespace `exam-admission`.
+
+**Official documentation** · [Kubernetes admission controllers](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#validatingadmissionpolicy) · [ValidatingAdmissionPolicy and binding](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+
+Create a fail-closed ValidatingAdmissionPolicy named `exam-image-tags` and a binding named `exam-image-tags-binding`. Enforce the policy in Deny mode only in `exam-admission`.
+
+On Deployment creation and updates, reject requests if any regular container uses an untagged image or the `:latest` tag. Admit Deployments using explicit version tags or image digests. Leave requests in other namespaces unaffected. Keep the existing Deployment available for update checks.
+
+---
+
+## Task 19 | Verify SHA-512 artifact integrity
+
+**Points:** 3
+
+> **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter `cks-lab`. Work as root in `/opt/cks-lab/artifacts`.
+
+**Official documentation** · [GNU SHA-2 checksum utilities](https://gnu.org/software/coreutils/manual/coreutils.pdf#page=58)
+
+Two release archives and a trusted `SHA512SUMS` manifest are in the working directory. Check both archives against the manifest and save the text results in `verification.txt` before moving either file.
+
+Move the archive whose checksum fails into a `quarantine/` subdirectory. Leave the passing archive and the trusted checksum manifest in place.
