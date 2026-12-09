@@ -277,7 +277,7 @@ class ExamGradingTests(unittest.TestCase):
             self.assertEqual(tls['volumes'][0]['secret']['secretName'], 'site-tls')
             self.assertTrue(deployments['locked-app']['spec']['template']['spec']['containers'][0]['securityContext']['privileged'])
             self.assertTrue(all(exam.verify_workload_faults(objects, include_build=False, include_immutable=False).values()))
-            self.assertEqual(json.loads((state / 'exam-expected.json').read_text())['scenario_revision'], 10)
+            self.assertEqual(json.loads((state / 'exam-expected.json').read_text())['scenario_revision'], 11)
             self.assertEqual(probe.call_count, 3)
             self.assertEqual((files / 'falco_rules.local.yaml').read_text(), exam.q4_falco.NGINX_STARTER)
             self.assertEqual(len(json.loads((state / 'exam-expected.json').read_text())['candidates']), 2)

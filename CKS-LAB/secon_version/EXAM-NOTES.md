@@ -2,7 +2,7 @@
 
 Read before starting the mock. The question sheet uses a host information box, a short context and a task specification for each exercise. These are original training questions, not reproduced exam questions or a promise of the exact current ExamUI wording. The [official CKS instructions](https://docs.linuxfoundation.org/tc-docs/certification/important-instructions-cks) describe designated SSH hosts, a host information box at the start of each task and returning to the base host between tasks. This lab adapts that workflow to a Mac terminal and Minikube.
 
-The [candidate report](https://www.reddit.com/r/KubernetesCerts/comments/1rzoh2s/passed_cks_heres_what_actually_came_up/) inspired the topic sequence. The 16 tasks, workloads and weights are local training choices. See [sources](EXAM-SOURCES.md) for technical corrections and broader preparation topics. Scenario revision 2, introduced on 5 November 2026, deliberately initializes the required local repairs as unfinished and verifies the starting state before the timer begins. Revision 5 uses a 20-second Falco capture scoped to an actual NGINX container ID. Revision 6 replaces Q3’s Deployment patch with a local Docker build and Trivy scan. Revision 7 uses standalone Pod triage for Q5. Revision 8 provisions Traefik and a TLS probe for Q8 before the timer.
+The [candidate report](https://www.reddit.com/r/KubernetesCerts/comments/1rzoh2s/passed_cks_heres_what_actually_came_up/) inspired the topic sequence. The tasks, workloads and weights are local training choices. See [sources](EXAM-SOURCES.md) for technical corrections and broader preparation topics. Scenario revision 2, introduced on 5 November 2026, deliberately initializes the required local repairs as unfinished and verifies the starting state before the timer begins. Revision 5 uses a 20-second Falco capture scoped to an actual NGINX container ID. Revision 6 replaces Q3’s Deployment patch with a local Docker build and Trivy scan. Revision 7 uses standalone Pod triage for Q5. Revision 8 provisions Traefik and a TLS probe for Q8 before the timer.
 
 ## Environment and paths
 
@@ -42,7 +42,7 @@ Revision 10 provisions all 16 tasks before the timer, including Istio sidecars a
 
 ## What can be graded locally
 
-The timed section has 16 locally graded tasks worth 100 points.
+Revision 11 removes Q10 and its setup. The timed section has 15 locally graded tasks worth 93 points. The report also shows a percentage. Older attempts retain their original rubric.
 
 | Tasks | Local evidence | Additional verification |
 | --- | --- | --- |
@@ -54,7 +54,6 @@ The timed section has 16 locally graded tasks worth 100 points.
 | 7 | Actual Calico-backed traffic from allowed, denied and same-namespace clients | Keep backend and clients healthy. Failed command execution is not proof of denied traffic. Policies are additive. |
 | 8 | Ingress and supplied TLS Secret (2), live HTTP redirect (2), and trusted HTTPS response (2) | A preinstalled Traefik controller and in-cluster client verify routing without host DNS or published ports. |
 | 9 | Explicit projection, requested lifetime/audience, both automount settings, read-only mount and Ready Pod | Requested lifetime may differ from actual issued lifetime. The audience is an exercise value, not a statement about API server accepted audiences. |
-| 10 | Target packages and holds, kubeadm configuration upgrade, original node Ready, and recovered persistent workload | Staged Debian packages and a recovered local claim. |
 | 11 | Both SPDX package reports, exact finding, removal of the correct container and healthy survivor | Setup uses native Trivy to record both package inventories. The grader accepts native SPDX JSON and tag/value reports. Package presence alone is not a vulnerability claim. |
 | 12 | Restricted namespace label, compliant security settings and healthy Pods | Diagnose admission failures without weakening namespace enforcement. |
 | 13 | Real socket permissions and access checks for both users; no guest process retaining the Docker group | The isolated daemon has no Mac Docker socket mount. |
@@ -64,7 +63,7 @@ The timed section has 16 locally graded tasks worth 100 points.
 
 ## Checking saved answers
 
-`./k8s-sim.sh score` checks all supported tasks. `./k8s-sim.sh score --task 1` checks only question 1; substitute any task number from 1 to 16. Each command rereads the current files and objects without resetting the session or changing a component.
+`./k8s-sim.sh score` checks all supported tasks. `./k8s-sim.sh score --task 1` checks only question 1; substitute any task number listed in the prompt. Each command rereads the current files and objects without resetting the session or changing a component.
 
 For component copies, `PASS CONFIG` means all task requirements and preserved component prerequisites passed static checks. `FAIL CONFIG` lists the requirements still unmet. Every requirement must pass before configuration points are awarded; there is no credit merely for inherited correct defaults. `ERROR` means the evidence could not be read or parsed, and receives no credit. Malformed YAML, duplicate keys, conflicting command flags, wrong CA paths, missing mounts and explicitly disabled required plugins do not pass.
 

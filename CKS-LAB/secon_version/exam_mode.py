@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A 16-task practice mock. Live, replay, and external tasks are explicit."""
+"""A Kubernetes security practice mock. Live, replay, and external tasks are explicit."""
 import base64
 import json
 from pathlib import Path
@@ -219,7 +219,7 @@ def setup():
     expected = {'candidates': candidates, 'sbom_packages': package_inventory,
                 'removed': next(n for n, image in candidates.items() if image.startswith('alpine:'))}
     workload_checks = verify_starting_workloads()
-    expected['scenario_revision'] = 10
+    expected['scenario_revision'] = 11
     expected['q5'] = immutability
     expected['q3'] = {'attempt': image_attempt, 'layers': image_layers}
     expected['starting_faults'] = {**component_checks, **workload_checks}
@@ -442,13 +442,16 @@ def score_exam(task=None):
     config_grader = ConfigGrader(lambda path: core.command(core.PREFIX + ['ssh', '--', 'sudo cat ' + shlex.quote(path)]))
     revision = expected.get('scenario_revision', 0)
     current_q4 = revision >= 3
+    if task == 10 and revision >= 11:
+        print('Task 10 was removed from the timed mock. Practice worker upgrades separately in KillerCoda.')
+        return 0
     if revision >= 6:
         checks.pop(3)
     if revision >= 7:
         checks.pop(5)
     earned = errors = 0
     for q, (title, weight) in enumerate(zip(TITLES, WEIGHTS), 1):
-        if task is not None and q != task:
+        if (revision >= 11 and q == 10) or (task is not None and q != task):
             continue
         available = weight if q in LIVE or q in CONFIG_TASKS else 0
         if q == 4:
@@ -585,7 +588,10 @@ def score_exam(task=None):
             print(f'    {outcome:5} {label}')
     if task is None:
         ceiling = 100 if revision >= 9 else 82 if revision >= 8 else 76 if current_q4 else 72
-        if revision >= 7:
+        if revision >= 11:
+            ceiling = sum(WEIGHTS) - WEIGHTS[9]
+            print(f'Timed section: {earned}/{ceiling} available points ({earned / ceiling:.1%}).')
+        elif revision >= 7:
             print(f'Timed section: {earned}/{ceiling} available points.')
         else:
             print(f'Mock evidence points: {earned}/100; automatic ceiling {ceiling}/100.')

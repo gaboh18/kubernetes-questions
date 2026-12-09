@@ -1,6 +1,6 @@
 # CKS practice exam
 
-**Timed section:** 120 minutes · **Local tasks:** 16 · **Total weight:** 100%
+**Timed section:** 120 minutes · **Local tasks:** 15 · **Total points:** 93
 
 These are original practice questions. The host information and task layout approximate the exam experience; question wording and weights are local training choices.
 
@@ -12,13 +12,15 @@ Paths beginning with `/opt/cks-lab` are inside the node. Paths beginning with `.
 
 For the actual exam, follow the [Linux Foundation resource rules](https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed#certified-kubernetes-security-specialist-cks).
 
+Task numbers are retained for existing notes and attempts. Worker upgrade practice is separate in KillerCoda.
+
 Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions](EXAM-SOLUTIONS.md) after your attempt.
 
 ---
 
 ## Task 01 | Component authentication
 
-**Weight:** 7%
+**Points:** 7
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >
@@ -35,7 +37,7 @@ Save the copies in place. Preserve the peer TLS settings, server certificate and
 
 ## Task 02 | Restore a TLS workload
 
-**Weight:** 5%
+**Points:** 5
 
 > **Access** · Work from your Mac. Use `./k8s-sim.sh kubectl ...` for cluster operations on `cks-lab`. Use the Mac terminal for local files and tools.
 >
@@ -49,7 +51,7 @@ Restore the Deployment to one available replica with its existing read-only moun
 
 ## Task 03 | Build and scan a hardened image
 
-**Weight:** 7%
+**Points:** 7
 
 > **Access** · Work from your Mac terminal in `CKS-LAB/secon_version`.
 
@@ -65,7 +67,7 @@ Use the native `trivy image` command with table output and the preloaded databas
 
 ## Task 04 | Capture process execution with Falco
 
-**Weight:** 7%
+**Points:** 7
 
 > **Access** · Work from your Mac terminal in `CKS-LAB/secon_version`.
 
@@ -79,7 +81,7 @@ Write one comma-separated line per event with the event timestamp, numeric user 
 
 ## Task 05 | Triage immutable Pods
 
-**Weight:** 6%
+**Points:** 6
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >
@@ -93,7 +95,7 @@ Leave the original compliant Pod running.
 
 ## Task 06 | Configure API auditing
 
-**Weight:** 7%
+**Points:** 7
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >
@@ -109,7 +111,7 @@ Mount the policy read-only in the API server container. Mount the host directory
 
 ## Task 07 | Restrict namespace ingress
 
-**Weight:** 7%
+**Points:** 7
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >
@@ -123,7 +125,7 @@ Connections from `exam-denied` and from other Pods in `exam-backend` must be blo
 
 ## Task 08 | Expose an application over HTTPS
 
-**Weight:** 6%
+**Points:** 6
 
 > **Access** · Work from your Mac. Use `./k8s-sim.sh kubectl ...` for cluster operations on `cks-lab`. Use the Mac terminal for local files and tools.
 >
@@ -137,7 +139,7 @@ Requests on the `web` entrypoint must redirect to HTTPS using the supplied middl
 
 ## Task 09 | Control ServiceAccount token mounts
 
-**Weight:** 6%
+**Points:** 6
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >
@@ -149,23 +151,9 @@ Leave `token-client` Ready with its original image and command. You may recreate
 
 ---
 
-## Task 10 | Upgrade a worker node
-
-**Weight:** 7%
-
-> **Access** · From your Mac, open a separate terminal in `CKS-LAB/secon_version` and run `export KUBECONFIG="$PWD/../.cks-state/ops/kubeconfig"`. Run `kubectl get nodes` to identify the worker in this cluster. SSH to that node with `ssh -F ../.cks-state/ops/worker-ssh.conf WORKER_NAME`. Run `exit` to return to your Mac for cluster commands.
-
-Upgrade the existing worker from v1.35.7 to v1.35.8. The control plane already runs v1.35.8 and the target packages are under `/opt/cks-upgrade/` on the worker.
-
-Drain the worker before changing it. Upgrade its kubeadm configuration and install v1.35.8 of kubeadm, kubelet, and kubectl. Leave all three packages held and return the original worker to a Ready, schedulable state.
-
-Restore Deployment `workload` in namespace `exam-upgrade` on the worker. Preserve its existing claim and stored data.
-
----
-
 ## Task 11 | Identify an image through its SBOM
 
-**Weight:** 7%
+**Points:** 7
 
 > **Access** · Work from your Mac. Use `./k8s-sim.sh kubectl ...` for cluster operations on `cks-lab`. Use the Mac terminal for local files and tools.
 >
@@ -183,7 +171,7 @@ Save all three files under `../.cks-state/jumpbox/exam/` on your Mac. Use `trivy
 
 ## Task 12 | Repair a Pod Security violation
 
-**Weight:** 6%
+**Points:** 6
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >
@@ -197,7 +185,7 @@ Keep Restricted enforcement enabled and preserve the application workload.
 
 ## Task 13 | Remove unauthorized Docker access
 
-**Weight:** 5%
+**Points:** 5
 
 > **Access** · From your Mac, run `./k8s-sim.sh docker-host` to enter the isolated Docker host.
 
@@ -209,7 +197,7 @@ End the existing guest session identified by `/tmp/cks-q13-guest.pid`. The guest
 
 ## Task 14 | Require Cilium mutual authentication
 
-**Weight:** 6%
+**Points:** 6
 
 > **Access** · Work from your Mac. Use `./k8s-sim.sh ops-kubectl ...` for the auxiliary Cilium cluster.
 >
@@ -225,7 +213,7 @@ Complete and apply the draft at `../.cks-state/jumpbox/exam/q14-policy.yaml` on 
 
 ## Task 15 | Require Istio mTLS for one workload
 
-**Weight:** 6%
+**Points:** 6
 
 > **Access** · Work from your Mac. Use `./k8s-sim.sh ops-kubectl ...` for the auxiliary Istio cluster.
 >
@@ -239,7 +227,7 @@ Preserve the existing workloads and Services.
 
 ## Task 16 | Grant least-privilege ConfigMap access
 
-**Weight:** 5%
+**Points:** 5
 
 > **Access** · From your Mac, run `./k8s-sim.sh ssh` to enter the `cks-lab` control-plane node.
 >

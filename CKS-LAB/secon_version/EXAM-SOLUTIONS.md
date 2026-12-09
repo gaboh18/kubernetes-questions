@@ -40,7 +40,6 @@ Tasks 1 and 6 edit **copies only**. Never copy these files into `/etc/kubernetes
 | 07 | [NetworkPolicy](#task-07--restrict-namespace-ingress) | Mac |
 | 08 | [HTTPS Ingress](#task-08--expose-an-application-over-https) | Mac |
 | 09 | [Projected token](#task-09--control-serviceaccount-token-mounts) | Mac |
-| 10 | [Worker upgrade](#task-10--upgrade-a-worker-node) | Local kubeadm cluster |
 | 11 | [SBOM investigation](#task-11--identify-an-image-through-its-sbom) | Mac; native Trivy |
 | 12 | [Restricted Deployment](#task-12--repair-a-pod-security-violation) | Mac |
 | 13 | [Docker access](#task-13--remove-unauthorized-docker-access) | Isolated local Docker host |
@@ -458,41 +457,6 @@ The last command should return successfully with no output. Check the two YAML o
 
 ---
 
-## Task 10 | Upgrade a worker node
-
-From `secon_version`, find and drain the worker:
-
-```bash
-export KUBECONFIG="$PWD/../.cks-state/ops/kubeconfig"
-kubectl get nodes
-node=$(kubectl get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{.items[0].metadata.name}')
-kubectl drain "$node" --ignore-daemonsets
-ssh -F ../.cks-state/ops/worker-ssh.conf "$node"
-```
-
-Inside the worker shell:
-
-```bash
-apt-mark unhold kubeadm kubectl kubelet
-dpkg -i /opt/cks-upgrade/kubeadm_*.deb /opt/cks-upgrade/kubectl_*.deb
-kubeadm upgrade node
-dpkg -i /opt/cks-upgrade/kubelet_*.deb
-apt-mark hold kubeadm kubectl kubelet
-systemctl daemon-reload && systemctl restart kubelet
-exit
-```
-
-Back on your Mac:
-
-```bash
-kubectl uncordon "$node"
-kubectl -n exam-upgrade rollout status deploy/workload
-unset KUBECONFIG
-./k8s-sim.sh score --task 10
-```
-
----
-
 ## Task 11 | Identify an image through its SBOM
 
 From `secon_version` on your Mac, list the inventory container names and images:
@@ -648,6 +612,6 @@ Back on your **Mac in `secon_version`**:
 ./k8s-sim.sh time
 ```
 
-The current revision grades all **100 points** locally. Older attempts use their original scoring rules. Tasks 1 and 6 receive `PASS CONFIG` or `FAIL CONFIG`, followed by individual requirements. They earn their task weight only when every check passes. `MANUAL` means the remaining task requires external evidence that this simulator cannot verify automatically. `ERROR` means evidence could not be read, not that the task was necessarily solved incorrectly. See [EXAM-NOTES.md](EXAM-NOTES.md) for the full breakdown.
+The current revision grades all **93 points** locally. Older attempts use their original scoring rules. Tasks 1 and 6 receive `PASS CONFIG` or `FAIL CONFIG`, followed by individual requirements. They earn their task weight only when every check passes. `MANUAL` means the remaining task requires external evidence that this simulator cannot verify automatically. `ERROR` means evidence could not be read, not that the task was necessarily solved incorrectly. See [EXAM-NOTES.md](EXAM-NOTES.md) for the full breakdown.
 
 Use this guide to review individual tasks without restarting. Run `./k8s-sim.sh start` only when you want to archive the current attempt and create a fresh exam.
