@@ -463,9 +463,11 @@ The last command should return successfully with no output. Check the two YAML o
 From `secon_version`, find and drain the worker:
 
 ```bash
-node=$(./k8s-sim.sh ops-worker hostname)
-./k8s-sim.sh ops-kubectl drain "$node" --ignore-daemonsets
-./k8s-sim.sh ops-worker
+export KUBECONFIG="$PWD/../.cks-state/ops/kubeconfig"
+kubectl get nodes
+node=$(kubectl get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{.items[0].metadata.name}')
+kubectl drain "$node" --ignore-daemonsets
+ssh -F ../.cks-state/ops/worker-ssh.conf "$node"
 ```
 
 Inside the worker shell:
@@ -483,8 +485,9 @@ exit
 Back on your Mac:
 
 ```bash
-./k8s-sim.sh ops-kubectl uncordon "$node"
-./k8s-sim.sh ops-kubectl -n exam-upgrade rollout status deploy/workload
+kubectl uncordon "$node"
+kubectl -n exam-upgrade rollout status deploy/workload
+unset KUBECONFIG
 ./k8s-sim.sh score --task 10
 ```
 

@@ -153,7 +153,7 @@ Leave `token-client` Ready with its original image and command. You may recreate
 
 **Weight:** 7%
 
-> **Access** · From your Mac, use `./k8s-sim.sh ops-kubectl ...` for the auxiliary kubeadm cluster. Enter the worker shell with `./k8s-sim.sh ops-worker`. Run `exit` before using cluster commands again.
+> **Access** · From your Mac, open a separate terminal in `CKS-LAB/secon_version` and run `export KUBECONFIG="$PWD/../.cks-state/ops/kubeconfig"`. Run `kubectl get nodes` to identify the worker in this cluster. SSH to that node with `ssh -F ../.cks-state/ops/worker-ssh.conf WORKER_NAME`. Run `exit` to return to your Mac for cluster commands.
 
 Upgrade the existing worker from v1.35.7 to v1.35.8. The control plane already runs v1.35.8 and the target packages are under `/opt/cks-upgrade/` on the worker.
 

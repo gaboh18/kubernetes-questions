@@ -38,7 +38,7 @@ Read [EXAM.md](EXAM.md) during your attempt and open [EXAM-SOLUTIONS.md](EXAM-SO
 
 ## Work on the tasks
 
-All 16 tasks use the local timer. Q10, Q14 and Q15 share an auxiliary kind cluster with kubeadm, Cilium/SPIRE, and Istio sidecars. Q16 uses live authorization checks in Minikube. Q13 uses a separate Docker-in-Docker daemon. Setup downloads checksum-pinned kind on macOS and requires Docker Desktop, Helm, and registry/package access before starting the timer. The auxiliary commands use a separate kubeconfig. Q10 drains the node that hosts the Q14 application, so complete the uncordon and rollout before scoring Q14 if you start the upgrade first.
+All 16 tasks use the local timer. Q10, Q14 and Q15 share an auxiliary kind cluster with kubeadm, Cilium/SPIRE, and Istio sidecars. Q16 uses live authorization checks in Minikube. Q13 uses a separate Docker-in-Docker daemon. Setup downloads checksum-pinned kind on macOS and requires Docker Desktop, Helm, and registry/package access before starting the timer. Q10 uses plain kubectl with a separate kubeconfig and direct SSH to the worker. Startup verifies the SSH login before the timer. The SSH configuration is generated for fresh attempts. Q10 drains the node that hosts the Q14 application, so complete the uncordon and rollout before scoring Q14 if you start the upgrade first.
 
 Use the simulator wrapper for Kubernetes commands so they target the lab regardless of your current context:
 

@@ -37,6 +37,10 @@ networking:
 nodes:
 - role: control-plane
 - role: worker
+  extraPortMappings:
+  - containerPort: 2222
+    hostPort: 0
+    listenAddress: "127.0.0.1"
 """
 KIND_RELEASES = {
     'arm64': '0c8c7dbe5e23594a198b786c4bc13dacc101fa6196b0cb0b23a1ca44e61f4b4f',
@@ -215,9 +219,51 @@ def ready_pod(ns, app):
                  if not pod['metadata'].get('deletionTimestamp') and core.ready(pod)), None)
 
 
+def prepare_worker_ssh(worker):
+    key = DIRECTORY / 'worker-key'
+    known_hosts = DIRECTORY / 'worker-known-hosts'
+    config = DIRECTORY / 'worker-ssh.conf'
+    run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', key])
+    run(['docker', 'exec', '-i', worker, 'sh', '-ec', r"""
+install -d -m 0700 /root/.ssh
+cat > /root/.ssh/authorized_keys
+chmod 0600 /root/.ssh/authorized_keys
+install -d -m 0755 /run/sshd
+ssh-keygen -A
+systemd-run --unit=cks-q10-sshd /usr/sbin/sshd -D -p 2222 -f /dev/null \
+  -o UsePAM=yes -o PermitRootLogin=prohibit-password \
+  -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
+  -o DisableForwarding=yes
+"""], input_data=key.with_suffix('.pub').read_text())
+    binding = run(['docker', 'port', worker, '2222/tcp']).stdout.strip()
+    match = re.fullmatch(r'127\.0\.0\.1:(\d+)', binding)
+    if not match:
+        raise core.EvidenceError('Q10 worker SSH requires a localhost-only Docker port.')
+    host_key = node(worker, 'cat', '/etc/ssh/ssh_host_ed25519_key.pub').strip()
+    known_hosts.write_text(f'{worker} {host_key}\n')
+    config.write_text(f"""Host {worker}
+    HostName 127.0.0.1
+    Port {match[1]}
+    User root
+    IdentityFile {json.dumps(str(key))}
+    IdentitiesOnly yes
+    UserKnownHostsFile {json.dumps(str(known_hosts))}
+    HostKeyAlias {worker}
+    StrictHostKeyChecking yes
+""")
+    for _ in range(10):
+        probe = run(['ssh', '-F', config, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=2',
+                     worker, 'hostname'], timeout=5, check=False)
+        if probe.returncode == 0 and probe.stdout.strip() == worker:
+            return
+        time.sleep(1)
+    raise core.EvidenceError(f'Q10 worker SSH readiness failed: {probe.stderr.strip() or probe.stdout.strip()}')
+
+
 def prepare_upgrade(data):
     worker = data['cluster'] + '-worker'
     node(worker, 'bash', '-ec', (HERE / 'ops-worker.sh').read_text(), timeout=300)
+    prepare_worker_ssh(worker)
     # A harmless kubelet config marker helps verify kubeadm rewrote the file.
     node(worker, 'sh', '-ec', f'printf "\\n%s\\n" "{KUBEADM_MARKER}" >> /var/lib/kubelet/config.yaml')
     for _ in range(30):
