@@ -429,7 +429,7 @@ def score_exam(task=None):
     check_owner()
     if not (STATE / 'setup-complete').exists():
         raise core.EvidenceError('setup incomplete')
-    expected = json.loads((STATE / 'exam-expected.json').read_text()) if task in (None, 3, 4, 5, 8, 10, 11, 13, 14, 15, 16) else {}
+    expected = json.loads((STATE / 'exam-expected.json').read_text()) if task in (None, 3, 4, 5, 8, 10, 11, 12, 13, 14, 15, 16) else {}
     checks = {
         2: check_tls,
         3: lambda: check_hardened('build-app', 'exam-build', 65535) and check_build((FILES / 'Dockerfile').read_text(), core.get('deployment', 'build-app', 'exam-build')['spec']['template']['spec']),
@@ -442,17 +442,18 @@ def score_exam(task=None):
     config_grader = ConfigGrader(lambda path: core.command(core.PREFIX + ['ssh', '--', 'sudo cat ' + shlex.quote(path)]))
     revision = expected.get('scenario_revision', 0)
     current_q4 = revision >= 3
-    if task == 10 and revision >= 11:
-        print('Task 10 was removed from the timed mock. Practice worker upgrades separately in KillerCoda.')
-        return 0
+    task_ids = [q for q in range(1, len(WEIGHTS) + 1) if revision < 11 or q != 10]
+    if task is not None and not 1 <= task <= len(task_ids):
+        raise ValueError(f'This attempt has tasks 1 through {len(task_ids)}.')
     if revision >= 6:
         checks.pop(3)
     if revision >= 7:
         checks.pop(5)
     earned = errors = 0
-    for q, (title, weight) in enumerate(zip(TITLES, WEIGHTS), 1):
-        if (revision >= 11 and q == 10) or (task is not None and q != task):
+    for number, q in enumerate(task_ids, 1):
+        if task is not None and number != task:
             continue
+        title, weight = TITLES[q - 1], WEIGHTS[q - 1]
         available = weight if q in LIVE or q in CONFIG_TASKS else 0
         if q == 4:
             available = weight if current_q4 else 3
@@ -583,20 +584,20 @@ def score_exam(task=None):
         earned += task_earned
         if q == 4 and revision >= 4:
             title = 'Falco process capture'
-        print(f'{q:02}. {status:20} {title} [earned {task_earned}/{weight}; auto {available}, manual {weight - available}]')
+        print(f'{number:02}. {status:20} {title} [earned {task_earned}/{weight}; auto {available}, manual {weight - available}]')
         for outcome, label in details:
             print(f'    {outcome:5} {label}')
     if task is None:
         ceiling = 100 if revision >= 9 else 82 if revision >= 8 else 76 if current_q4 else 72
         if revision >= 11:
-            ceiling = sum(WEIGHTS) - WEIGHTS[9]
+            ceiling = sum(WEIGHTS[q - 1] for q in task_ids)
             print(f'Timed section: {earned}/{ceiling} available points ({earned / ceiling:.1%}).')
         elif revision >= 7:
             print(f'Timed section: {earned}/{ceiling} available points.')
         else:
             print(f'Mock evidence points: {earned}/100; automatic ceiling {ceiling}/100.')
     else:
-        print(f'Task {task:02} practice points: {earned}/{WEIGHTS[task - 1]}.')
+        print(f'Task {task:02} practice points: {earned}/{WEIGHTS[task_ids[task - 1] - 1]}.')
     print('CONFIG checks validate saved copies; they do not verify live component behavior.')
     if task is None and revision < 9:
         if revision >= 7:
@@ -667,7 +668,7 @@ def main():
             task = int(sys.argv[3])
             if 1 <= task <= len(WEIGHTS):
                 return score_exam(task)
-        raise ValueError('Use score [--task NUMBER] (1-16), or setup, via k8s-sim.sh')
+        raise ValueError('Use score [--task NUMBER], or setup, via k8s-sim.sh')
     except (core.EvidenceError, q4_falco.FalcoError, OSError, ValueError, KeyError) as e:
         print(f'Mock unavailable: {e}', file=sys.stderr); return 1
 

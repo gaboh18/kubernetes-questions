@@ -38,7 +38,7 @@ Read [EXAM.md](EXAM.md) during your attempt and open [EXAM-SOLUTIONS.md](EXAM-SO
 
 ## Work on the tasks
 
-The 15 tasks use the local timer. Q14 and Q15 share an auxiliary kind cluster with Cilium/SPIRE and Istio sidecars. Q13 uses an isolated Docker-in-Docker daemon. Setup requires Docker Desktop, Helm, and registry access. Practice worker upgrades separately in KillerCoda.
+The 15 tasks use the local timer. Q13 and Q14 share an auxiliary kind cluster with Cilium/SPIRE and Istio sidecars. Q12 uses an isolated Docker-in-Docker daemon. Setup requires Docker Desktop, Helm, and registry access. Practice worker upgrades separately in KillerCoda.
 
 Use the simulator wrapper for Kubernetes commands so they target the lab regardless of your current context:
 
@@ -109,7 +109,7 @@ export EDITOR=vim VISUAL=vim KUBE_EDITOR=vim
 
 Q8 starts with Traefik, a ready web Service, and a certificate/key signed by a local CA. `score --task 8` probes redirect and trusted HTTPS from within the cluster.
 
-Q3 uses real local Docker builds and Trivy HIGH/CRITICAL scans. Setup prepares both base images and the vulnerability database before the timer. Run `trivy image` directly against each Q3 Docker tag using the preloaded database. Q11 also uses native `trivy image` to generate SPDX reports from the two prepared Docker images. See the [Q3 walkthrough](EXAM-SOLUTIONS.md#task-03--build-and-scan-a-hardened-image).
+Q3 uses real local Docker builds and Trivy HIGH/CRITICAL scans. Setup prepares both base images and the vulnerability database before the timer. Run `trivy image` directly against each Q3 Docker tag using the preloaded database. Q10 also uses native `trivy image` to generate SPDX reports from the two prepared Docker images. See the [Q3 walkthrough](EXAM-SOLUTIONS.md#task-03--build-and-scan-a-hardened-image).
 
 New attempts prepare the pinned Falco and NGINX images and check the modern eBPF engine and container identity before the timer starts. Q4's `./k8s-sim.sh falco-capture` observes harmless process executions for 20 seconds in two disposable NGINX containers. It supplies the target Docker ID to the rule and writes the incident lines to standard output. Existing attempts retain the previous Q4 scoring and input files.
 

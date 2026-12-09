@@ -12,7 +12,7 @@ Paths beginning with `/opt/cks-lab` are inside the node. Paths beginning with `.
 
 For the actual exam, follow the [Linux Foundation resource rules](https://docs.linuxfoundation.org/tc-docs/certification/certification-resources-allowed#certified-kubernetes-security-specialist-cks).
 
-Task numbers are retained for existing notes and attempts. Worker upgrade practice is separate in KillerCoda.
+Worker upgrade practice is separate in KillerCoda.
 
 Review [lab scope and grading](EXAM-NOTES.md) before beginning. Open [solutions](EXAM-SOLUTIONS.md) after your attempt.
 
@@ -151,7 +151,7 @@ Leave `token-client` Ready with its original image and command. You may recreate
 
 ---
 
-## Task 11 | Identify an image through its SBOM
+## Task 10 | Identify an image through its SBOM
 
 **Points:** 7
 
@@ -169,7 +169,7 @@ Save all three files under `../.cks-state/jumpbox/exam/` on your Mac. Use `trivy
 
 ---
 
-## Task 12 | Repair a Pod Security violation
+## Task 11 | Repair a Pod Security violation
 
 **Points:** 6
 
@@ -183,7 +183,7 @@ Keep Restricted enforcement enabled and preserve the application workload.
 
 ---
 
-## Task 13 | Remove unauthorized Docker access
+## Task 12 | Remove unauthorized Docker access
 
 **Points:** 5
 
@@ -195,7 +195,7 @@ End the existing guest session identified by `/tmp/cks-q13-guest.pid`. The guest
 
 ---
 
-## Task 14 | Require Cilium mutual authentication
+## Task 13 | Require Cilium mutual authentication
 
 **Points:** 6
 
@@ -211,7 +211,7 @@ Complete and apply the draft at `../.cks-state/jumpbox/exam/q14-policy.yaml` on 
 
 ---
 
-## Task 15 | Require Istio mTLS for one workload
+## Task 14 | Require Istio mTLS for one workload
 
 **Points:** 6
 
@@ -225,7 +225,7 @@ Preserve the existing workloads and Services.
 
 ---
 
-## Task 16 | Grant least-privilege ConfigMap access
+## Task 15 | Grant least-privilege ConfigMap access
 
 **Points:** 5
 

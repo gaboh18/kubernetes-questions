@@ -31,10 +31,10 @@ A fresh attempt begins with the following faults. Startup reads back the uploade
 | 5 | Four Ready standalone Pods. One is compliant and three violate the explicit root-filesystem or privilege requirements. |
 | 6 | Incomplete audit coverage, Secret bodies recorded, incorrect policy/log paths and all three retention limits wrong; required mounts absent. |
 | 9 | Existing Pod and ServiceAccount both enable automount; explicit projection has the wrong filename, audience, lifetime, mount path and read-only setting. Recreate the Pod with the correct complete specification. |
-| 12 | Explicit root identity, non-root disabled, Unconfined seccomp, privileged execution, privilege escalation, no ALL capability drop and an added SYS_ADMIN capability. Restricted admission blocks the Pods. |
-| 15, 16 | Istio sidecars and plaintext baseline are ready. The scoped STRICT policy, Role and RoleBinding are absent. |
+| 11 | Explicit root identity, non-root disabled, Unconfined seccomp, privileged execution, privilege escalation, no ALL capability drop and an added SYS_ADMIN capability. Restricted admission blocks the Pods. |
+| 14, 15 | Istio sidecars and plaintext baseline are ready. The scoped STRICT policy, Role and RoleBinding are absent. |
 | 8 | Traefik and the web Service are Ready. Candidate Ingress routes and the TLS Secret are absent. |
-| 2, 7, 11 | Required Secret/policies/reports/findings are absent; both inventory containers remain present. Healthy applications, certificate inputs and test clients are prerequisites for these tasks. |
+| 2, 7, 10 | Required Secret/policies/reports/findings are absent; both inventory containers remain present. Healthy applications, certificate inputs and test clients are prerequisites for these tasks. |
 
 The setup records the successful local starting checks in the existing private `exam-expected.json` session metadata. It does not overwrite an in-progress attempt when you update the scripts. Use `start` when you are ready for a new attempt. Old attempts retain their original starting state.
 
@@ -42,7 +42,7 @@ Revision 10 provisions all 16 tasks before the timer, including Istio sidecars a
 
 ## What can be graded locally
 
-Revision 11 removes Q10 and its setup. The timed section has 15 locally graded tasks worth 93 points. The report also shows a percentage. Older attempts retain their original rubric.
+Revision 11 removes the worker upgrade and renumbers the remaining tasks. The timed section has 15 locally graded tasks worth 93 points. The report also shows a percentage. Older attempts retain their original rubric.
 
 | Tasks | Local evidence | Additional verification |
 | --- | --- | --- |
@@ -54,12 +54,12 @@ Revision 11 removes Q10 and its setup. The timed section has 15 locally graded t
 | 7 | Actual Calico-backed traffic from allowed, denied and same-namespace clients | Keep backend and clients healthy. Failed command execution is not proof of denied traffic. Policies are additive. |
 | 8 | Ingress and supplied TLS Secret (2), live HTTP redirect (2), and trusted HTTPS response (2) | A preinstalled Traefik controller and in-cluster client verify routing without host DNS or published ports. |
 | 9 | Explicit projection, requested lifetime/audience, both automount settings, read-only mount and Ready Pod | Requested lifetime may differ from actual issued lifetime. The audience is an exercise value, not a statement about API server accepted audiences. |
-| 11 | Both SPDX package reports, exact finding, removal of the correct container and healthy survivor | Setup uses native Trivy to record both package inventories. The grader accepts native SPDX JSON and tag/value reports. Package presence alone is not a vulnerability claim. |
-| 12 | Restricted namespace label, compliant security settings and healthy Pods | Diagnose admission failures without weakening namespace enforcement. |
-| 13 | Real socket permissions and access checks for both users; no guest process retaining the Docker group | The isolated daemon has no Mac Docker socket mount. |
-| 14 | Policy scope, cross-node authentication map entry, denied peer and local-host response | Setup proves a SPIRE handshake before removing the setup policy. |
-| 15 | Scoped STRICT Istio policy, sidecar access, plaintext rejection and sibling access | Uses actual Envoy sidecars in the auxiliary cluster. |
-| 16 | Exact Role and RoleBinding, plus live allow and deny decisions | Kubernetes SubjectAccessReview evaluates the ServiceAccount identity. |
+| 10 | Both SPDX package reports, exact finding, removal of the correct container and healthy survivor | Setup uses native Trivy to record both package inventories. The grader accepts native SPDX JSON and tag/value reports. Package presence alone is not a vulnerability claim. |
+| 11 | Restricted namespace label, compliant security settings and healthy Pods | Diagnose admission failures without weakening namespace enforcement. |
+| 12 | Real socket permissions and access checks for both users; no guest process retaining the Docker group | The isolated daemon has no Mac Docker socket mount. |
+| 13 | Policy scope, cross-node authentication map entry, denied peer and local-host response | Setup proves a SPIRE handshake before removing the setup policy. |
+| 14 | Scoped STRICT Istio policy, sidecar access, plaintext rejection and sibling access | Uses actual Envoy sidecars in the auxiliary cluster. |
+| 15 | Exact Role and RoleBinding, plus live allow and deny decisions | Kubernetes SubjectAccessReview evaluates the ServiceAccount identity. |
 
 ## Checking saved answers
 

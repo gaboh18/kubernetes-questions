@@ -40,12 +40,12 @@ Tasks 1 and 6 edit **copies only**. Never copy these files into `/etc/kubernetes
 | 07 | [NetworkPolicy](#task-07--restrict-namespace-ingress) | Mac |
 | 08 | [HTTPS Ingress](#task-08--expose-an-application-over-https) | Mac |
 | 09 | [Projected token](#task-09--control-serviceaccount-token-mounts) | Mac |
-| 11 | [SBOM investigation](#task-11--identify-an-image-through-its-sbom) | Mac; native Trivy |
-| 12 | [Restricted Deployment](#task-12--repair-a-pod-security-violation) | Mac |
-| 13 | [Docker access](#task-13--remove-unauthorized-docker-access) | Isolated local Docker host |
-| 14 | [Cilium authentication](#task-14--require-cilium-mutual-authentication) | Local Cilium/SPIRE cluster |
-| 15 | [Istio workload mTLS](#task-15--require-istio-mtls-for-one-workload) | Local Istio cluster |
-| 16 | [Least-privilege RBAC](#task-16--grant-least-privilege-configmap-access) | Mac |
+| 10 | [SBOM investigation](#task-10--identify-an-image-through-its-sbom) | Mac; native Trivy |
+| 11 | [Restricted Deployment](#task-11--repair-a-pod-security-violation) | Mac |
+| 12 | [Docker access](#task-12--remove-unauthorized-docker-access) | Isolated local Docker host |
+| 13 | [Cilium authentication](#task-13--require-cilium-mutual-authentication) | Local Cilium/SPIRE cluster |
+| 14 | [Istio workload mTLS](#task-14--require-istio-mtls-for-one-workload) | Local Istio cluster |
+| 15 | [Least-privilege RBAC](#task-15--grant-least-privilege-configmap-access) | Mac |
 
 ---
 
@@ -457,7 +457,7 @@ The last command should return successfully with no output. Check the two YAML o
 
 ---
 
-## Task 11 | Identify an image through its SBOM
+## Task 10 | Identify an image through its SBOM
 
 From `secon_version` on your Mac, list the inventory container names and images:
 
@@ -482,7 +482,7 @@ Replace both finding placeholders. In the Deployment, remove the entire containe
 
 ---
 
-## Task 12 | Repair a Pod Security violation
+## Task 11 | Repair a Pod Security violation
 
 **Where:** Mac. **Result:** `locked-app` runs while Restricted enforcement remains enabled.
 
@@ -534,7 +534,7 @@ k get namespace exam-restricted -o jsonpath='{.metadata.labels.pod-security\.kub
 
 ---
 
-## Task 13 | Remove unauthorized Docker access
+## Task 12 | Remove unauthorized Docker access
 
 Run `./k8s-sim.sh docker-host` from your Mac, then repair the socket and revoke both new and existing guest access:
 
@@ -546,24 +546,24 @@ kill "$(cat /tmp/cks-q13-guest.pid)"
 exit
 ```
 
-Run `./k8s-sim.sh score --task 13` to check the operator, guest and old session against the local daemon.
+Run `./k8s-sim.sh score --task 12` to check the operator, guest and old session against the local daemon.
 
 ---
 
-## Task 14 | Require Cilium mutual authentication
+## Task 13 | Require Cilium mutual authentication
 
 In `../.cks-state/jumpbox/exam/q14-policy.yaml`, set the application namespace rule’s `authentication.mode` to `required`. The separate `fromEntities: [host]` rule keeps its mode `disabled`. Both rules are limited to TCP/8080.
 
 ```bash
 ./k8s-sim.sh ops-kubectl apply -f - < ../.cks-state/jumpbox/exam/q14-policy.yaml
-./k8s-sim.sh score --task 14
+./k8s-sim.sh score --task 13
 ```
 
 The grader checks actual cross-node traffic and Cilium’s authentication map, the blocked client, and the host exception.
 
 ---
 
-## Task 15 | Require Istio mTLS for one workload
+## Task 14 | Require Istio mTLS for one workload
 
 From your Mac, apply the policy to the target workload only:
 
@@ -579,14 +579,14 @@ spec:
     matchLabels: {app: mesh-web}
   mtls: {mode: STRICT}
 YAML
-./k8s-sim.sh score --task 15
+./k8s-sim.sh score --task 14
 ```
 
 The sidecar client should reach `mesh-web`. The plaintext client should be blocked there and still reach `status-web`.
 
 ---
 
-## Task 16 | Grant least-privilege ConfigMap access
+## Task 15 | Grant least-privilege ConfigMap access
 
 Using the Mac's `k` wrapper:
 
@@ -595,7 +595,7 @@ k -n exam-rbac create role storefront-reader --verb=get --resource=configmaps \
   --resource-name=storefront-config
 k -n exam-rbac create rolebinding storefront-reader --role=storefront-reader \
   --serviceaccount=exam-rbac:storefront
-./k8s-sim.sh score --task 16
+./k8s-sim.sh score --task 15
 ```
 
 The grader checks actual Kubernetes authorization decisions for both the permitted read and denied operations.

@@ -17,12 +17,12 @@ The public [Pass4Success samples](https://www.pass4success.com/linux-foundation/
 | 07 NetworkPolicy | Nos. 3 and 11 | Two ingress policies and real allow/deny probes. The task leaves egress unrestricted. |
 | 08 HTTPS Ingress | No direct match | Official Cluster Setup skill. A preinstalled Traefik controller and trusted in-cluster probe verify TLS termination, redirect and backend response. |
 | 09 ServiceAccount | No. 4 | The local exercise repairs automount and an explicit token projection. Separate RBAC permission work is still missing. |
-| 11 SBOM | No. 2 is adjacent image analysis | Trivy generates SPDX from both prepared images. The candidate selects by package inventory and verifies a live Deployment rollout. |
-| 12 Restricted admission | No. 9 is an older approach | Uses current Pod Security Admission. The public PodSecurityPolicy resource was removed in Kubernetes v1.25. |
-| 13 Docker access | No. 17 is adjacent host hardening | A network-isolated Linux Docker daemon provides real group, socket and existing-session checks. Dedicated AppArmor and custom seccomp application remain gaps. |
-| 14 Cilium authentication | No direct match | A local SPIRE-enabled identity exercise. The official domain also calls for verifying Pod-to-Pod encryption. |
-| 15 Image admission | Nos. 12 and 16 | Fail-closed settings and mounts are graded on a copy. Live admission decisions require a reachable backend. |
-| 16 API server access | No direct match | Practices API access restriction on a saved manifest. API recovery and effective permissions are outside the copy-based check. |
+| 10 SBOM | No. 2 is adjacent image analysis | Trivy generates SPDX from both prepared images. The candidate selects by package inventory and verifies a live Deployment rollout. |
+| 11 Restricted admission | No. 9 is an older approach | Uses current Pod Security Admission. The public PodSecurityPolicy resource was removed in Kubernetes v1.25. |
+| 12 Docker access | No. 17 is adjacent host hardening | A network-isolated Linux Docker daemon provides real group, socket and existing-session checks. Dedicated AppArmor and custom seccomp application remain gaps. |
+| 13 Cilium authentication | No direct match | A local SPIRE-enabled identity exercise. The official domain also calls for verifying Pod-to-Pod encryption. |
+| 14 Istio mTLS | No direct match | Scope strict mutual TLS to one workload and verify mesh and plaintext traffic.
+| 15 Least-privilege RBAC | No direct match | Grant a ServiceAccount read access to one ConfigMap and verify authorization decisions.
 
 The largest remaining gaps are live control-plane enforcement, host kernel profiles, artifact signing, registry policy and Cilium payload encryption. The Docker access exercise and Cilium authentication have local runtime checks. Worker upgrades are practiced separately.
 
@@ -39,4 +39,4 @@ The largest remaining gaps are live control-plane enforcement, host kernel profi
 | Restricted namespace | Admission is already enforcing; fix the broken Deployment instead of earning points for a namespace label. [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/) |
 | Cilium authentication | A DNS-only policy is not equivalent. Mutual authentication requires feature configuration and SPIRE; it does not itself encrypt application traffic. [Architecture/prerequisites](https://docs.cilium.io/en/stable/network/servicemesh/mutual-authentication/mutual-authentication/), [configuration and verification](https://docs.cilium.io/en/stable/network/servicemesh/mutual-authentication/mutual-authentication-example/) |
 
-Q13 changes only the socket of its isolated Docker daemon. Component-copy exercises are still identified as such. Revision 11 grades 93 points across 15 timed tasks. Weights are local training choices.
+Q12 changes only the socket of its isolated Docker daemon. Component-copy exercises are still identified as such. Revision 11 grades 93 points across 15 timed tasks. Weights are local training choices.
