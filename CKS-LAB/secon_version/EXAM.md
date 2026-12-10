@@ -213,9 +213,11 @@ Keep Restricted enforcement enabled and preserve the application workload.
 
 **Official documentation** · [Docker Engine access on Linux](https://docs.docker.com/engine/install/linux-postinstall/)
 
-Revoke Docker access for `q13guest` and preserve access for `q13operator`. Remove the guest's membership in the Docker group and restore the daemon socket to owner `root`, group `docker`, and mode `0660`.
+The isolated Docker host has two local Linux user accounts. The guest account is `q13guest`, and the authorized operator account is `q13operator`. Both currently belong to the Linux group named `docker`.
 
-End the existing guest session identified by `/tmp/cks-q13-guest.pid`. The guest must no longer be able to access the daemon.
+1. Remove the user `q13guest` from the `docker` group. Keep `q13operator` in the group and preserve the operator's access to Docker.
+2. Set the Docker daemon socket `/var/run/docker.sock` to owner `root`, group `docker`, and mode `0660`.
+3. End the existing session for `q13guest`. Its process ID is recorded in `/tmp/cks-q13-guest.pid`. After the changes, `q13guest` must be unable to access Docker.
 
 ---
 
