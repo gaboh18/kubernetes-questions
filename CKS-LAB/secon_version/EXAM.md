@@ -265,7 +265,7 @@ Preserve the existing workloads and Services.
 
 **Official documentation** · [Kubernetes RBAC and resource names](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources)
 
-Grant ServiceAccount `storefront` permission to get only ConfigMap `storefront-config` in `exam-rbac`. Use a namespaced Role and RoleBinding.
+Grant ServiceAccount `storefront` permission to get only ConfigMap `storefront-config` in `exam-rbac`. In `exam-rbac`, create a Role named `storefront-reader` and a RoleBinding named `storefront-reader` that binds the Role to the `storefront` ServiceAccount.
 
 The account must have no list, watch, or write access to ConfigMaps. Other ConfigMaps, including `storefront-config` in `exam-rbac-other`, must remain inaccessible. Keep access to Secrets and Pods denied.
 
