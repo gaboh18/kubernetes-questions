@@ -90,7 +90,7 @@ if [ "$(cat "$STATE_DIR/mode" 2>/dev/null || true)" = exam ]; then
     need python3
     python3 "$LAB_DIR/secon_version/exam_mode.py" setup
     touch "$STATE_DIR/setup-complete"
-    echo "16-task mock ready. Read secon_version/EXAM.md; the two-hour timer starts next."
+    echo "Practice mock ready. Read secon_version/EXAM.md; the two-hour timer starts next."
     exit 0
 fi
 for ns in backend web app prod frontend database dmz rbac; do

@@ -231,7 +231,7 @@ The isolated Docker host has two local Linux user accounts. The guest account is
 
 **Official documentation** · [Cilium mutual authentication](https://docs.cilium.io/en/stable/network/servicemesh/mutual-authentication/mutual-authentication/)
 
-Complete and apply the draft at `../.cks-state/jumpbox/exam/q14-policy.yaml` on your Mac. For Pods labeled `app=invoices`, enforce the following inbound access on TCP port `8080`.
+Complete and apply the draft at `../.cks-state/jumpbox/exam/q13-policy.yaml` on your Mac. For Pods labeled `app=invoices`, enforce the following inbound access on TCP port `8080`.
 
 - Traffic from Pods in `exam-allowed` requires mutual authentication, including across nodes.
 - Traffic from the local host is allowed without mutual authentication.

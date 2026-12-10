@@ -477,12 +477,12 @@ trivy image --docker-host unix:///Users/gabo/.docker/run/docker.sock --image-src
   > /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/amber.spdx
 trivy image --docker-host unix:///Users/gabo/.docker/run/docker.sock --image-src docker --format spdx-json COBALT_IMAGE \
   > /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/cobalt.spdx
-grep -l '"name": "libcrypto3"' \
+grep libcrypto3 \
   /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/amber.spdx \
   /Users/gabo/Projects/personal/Kubernetes-lab/CKS-LAB/.cks-state/jumpbox/exam/cobalt.spdx
 ```
 
-The report name tells you which container to remove. Replace both placeholders in the finding, then edit the Deployment:
+Look for the `"name": "libcrypto3"` line. The filename at the start of that line tells you which container to remove. Replace both placeholders in the finding, then edit the Deployment:
 
 ```bash
 printf '%s\n' '{"container":"MATCHING_CONTAINER","image":"MATCHING_IMAGE","package":"libcrypto3"}' \
@@ -569,10 +569,10 @@ Run `./k8s-sim.sh score --task 12` to check the operator, guest and old session 
 
 ## Task 13 | Require Cilium mutual authentication
 
-In `../.cks-state/jumpbox/exam/q14-policy.yaml`, set the application namespace rule’s `authentication.mode` to `required`. The separate `fromEntities: [host]` rule keeps its mode `disabled`. Both rules are limited to TCP/8080.
+In `../.cks-state/jumpbox/exam/q13-policy.yaml`, set the application namespace rule’s `authentication.mode` to `required`. The separate `fromEntities: [host]` rule keeps its mode `disabled`. Both rules are limited to TCP/8080.
 
 ```bash
-./k8s-sim.sh ops-kubectl apply -f - < ../.cks-state/jumpbox/exam/q14-policy.yaml
+./k8s-sim.sh ops-kubectl apply -f - < ../.cks-state/jumpbox/exam/q13-policy.yaml
 ./k8s-sim.sh score --task 13
 ```
 
