@@ -621,19 +621,45 @@ The grader checks actual Kubernetes authorization decisions for both the permitt
 
 ## Task 16 | Apply kernel security profiles
 
-From your Mac, enter `cks-lab` with `./k8s-sim.sh ssh`. Run:
+From your Mac, enter `cks-lab` with `./k8s-sim.sh ssh`. Copy the supplied profile and open the Deployment:
 
 ```bash
-sudo install -m 0644 /opt/cks-lab/kernel/cks-deny-uname.json /var/lib/kubelet/seccomp/
-kubectl -n exam-kernel patch deployment syscall-probe -p '{"spec":{"template":{"spec":{"securityContext":{"seccompProfile":{"type":"Localhost","localhostProfile":"cks-deny-uname.json"}}}}}}'
-kubectl -n exam-kernel rollout status deployment/syscall-probe
-pod=$(kubectl -n exam-kernel get pods -l app=syscall-probe \
-  --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}')
-kubectl -n exam-kernel logs "$pod"
-kubectl -n exam-kernel patch deployment file-writer -p '{"spec":{"template":{"spec":{"securityContext":{"appArmorProfile":{"type":"Localhost","localhostProfile":"cks-deny-write"}}}}}}'
+sudo cp /opt/cks-lab/kernel/cks-deny-uname.json /var/lib/kubelet/seccomp/cks-deny-uname.json
+sudo chmod 0644 /var/lib/kubelet/seccomp/cks-deny-uname.json
+kubectl -n exam-kernel edit deployment syscall-probe
 ```
 
-Look for `blocked` in the probe log. Leave `file-writer` at zero replicas on the local kernel.
+Under `spec.template.spec`, add this Pod-level security context alongside `containers`. If `securityContext` already exists there, add `seccompProfile` to it.
+
+```yaml
+securityContext:
+  seccompProfile:
+    type: Localhost
+    localhostProfile: cks-deny-uname.json
+```
+
+Save the Deployment and wait for the rollout. List the Pods by creation time, then substitute the newest Pod's name in the logs command.
+
+```bash
+kubectl -n exam-kernel rollout status deployment/syscall-probe
+kubectl -n exam-kernel get pods -l app=syscall-probe --sort-by=.metadata.creationTimestamp
+kubectl -n exam-kernel logs POD_NAME
+```
+
+Look for `blocked`. Then open the AppArmor Deployment:
+
+```bash
+kubectl -n exam-kernel edit deployment file-writer
+```
+
+Under `spec.template.spec`, add this Pod-level security context. Save and leave `file-writer` at zero replicas.
+
+```yaml
+securityContext:
+  appArmorProfile:
+    type: Localhost
+    localhostProfile: cks-deny-write
+```
 
 ---
 

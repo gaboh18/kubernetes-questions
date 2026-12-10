@@ -281,7 +281,7 @@ The account must have no list, watch, or write access to ConfigMaps. Other Confi
 
 **Official documentation** · [Kubernetes seccomp tutorial](https://kubernetes.io/docs/tutorials/security/seccomp/) · [Kubernetes AppArmor tutorial](https://kubernetes.io/docs/tutorials/security/apparmor/)
 
-Install the supplied seccomp profile `/opt/cks-lab/kernel/cks-deny-uname.json` in the node's kubelet seccomp directory. Apply it to Deployment `syscall-probe` using the native security context. Keep the existing container and command. Leave one available replica whose logs report `blocked`.
+Copy the supplied seccomp profile `/opt/cks-lab/kernel/cks-deny-uname.json` into the node's kubelet seccomp directory and set its permissions to `0644`. Apply it to Deployment `syscall-probe` using the native security context. Keep the existing container and command. Leave one available replica whose logs report `blocked`.
 
 Configure Deployment `file-writer` to use the supplied AppArmor profile `cks-deny-write` via the native security context. Keep it scaled to zero. This lab grades the AppArmor template because the local Docker Desktop kernel does not expose AppArmor enforcement.
 
